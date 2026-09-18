@@ -1,7 +1,7 @@
 // app/_layout.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Slot, useRouter, useSegments } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -12,10 +12,22 @@ import { ThemeProvider } from "../src/context/ThemeContext";
 import { useAuth } from "../src/features/auth/hooks/useAuth";
 import { useTheme } from "../src/hooks/useTheme";
 
-/**
- * Subcomponente interno para aislar y conectar el proveedor del taller
- * utilizando de forma segura el ID de la empresa activa.
- */
+// Importa las funciones del servicio de notificaciones
+import {
+  configurarCanalAndroid,
+  registrarPushToken,
+  usePushNotificationsSetup,
+} from "../src/services/notifications/pushNotificationsService";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      staleTime: 1000 * 60 * 5,
+    },
+  },
+});
+
 function ConfiguredTallerProvider({ children }: { children: React.ReactNode }) {
   const { empresa } = useEmpresa();
   const empresaId = empresa?.id ?? null;
@@ -28,16 +40,44 @@ function ConfiguredTallerProvider({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Componente encargado de gestionar la lógica de navegación,
- * protección de rutas y pantallas de carga iniciales.
+ * COMPONENTE AUXILIAR DE NOTIFICACIONES
+ * Se ejecuta solo cuando el usuario está autenticado y su empresa está lista.
+ * Se encarga de inicializar el canal de Android, registrar el token Push y escuchar clics.
  */
+function NotificationManager({ userId }: { userId: string }) {
+  const { empresa } = useEmpresa();
+  const router = useRouter();
+
+  // 1. CONFIGURAR CANAL DE ANDROID AL INICIAR
+  useEffect(() => {
+    configurarCanalAndroid();
+  }, []);
+
+  // 2. ESCUCHAR CLICS EN NOTIFICACIONES
+  usePushNotificationsSetup((data: any) => {
+    // Cuando el usuario hace clic en la notificación, la app lo redirige al detalle del pedido.
+    // Usamos `as any` para evitar que Expo Router bloquee la ruta dinámica por tipado estricto.
+    if (data?.pedido_id) {
+      router.push(`/pedidos/${data.pedido_id}` as any);
+    }
+  });
+
+  // 3. REGISTRAR O ACTUALIZAR EL PUSH TOKEN AUTOMÁTICAMENTE
+  useEffect(() => {
+    if (userId && empresa?.id) {
+      registrarPushToken(userId, empresa.id);
+    }
+  }, [userId, empresa?.id]);
+
+  return null; // Componente puramente lógico, no renderiza UI
+}
+
 function RootNavigation() {
   const { session, user, initialized } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
   const segments = useSegments();
 
-  // Redirección segura estrictamente dentro de useEffect para evitar errores de montaje
   useEffect(() => {
     if (!initialized) return;
 
@@ -50,7 +90,6 @@ function RootNavigation() {
     }
   }, [session, initialized, segments, router]);
 
-  // Pantalla de carga mientras se inicializa la sesión de usuario
   if (!initialized) {
     return (
       <View
@@ -66,41 +105,25 @@ function RootNavigation() {
   return (
     <EmpresaProvider userId={userId}>
       <ConfiguredTallerProvider>
+        {/* Si hay un usuario con sesión, activamos el gestor de notificaciones */}
+        {userId && <NotificationManager userId={userId} />}
         <Slot />
       </ConfiguredTallerProvider>
     </EmpresaProvider>
   );
 }
 
-/**
- * Componente raíz de la aplicación que configura los proveedores globales
- * (Gestos, React Query, Temas y Autenticación).
- */
 export default function RootLayout() {
-  // Inicialización única de QueryClient utilizando lazy state para evitar recreaciones
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 0,
-            gcTime: 1000 * 60 * 30, // 30 minutos
-            refetchOnWindowFocus: false,
-          },
-        },
-      }),
-  );
-
   return (
-    <GestureHandlerRootView style={styles.rootContainer}>
-      <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>
+      <GestureHandlerRootView style={styles.rootContainer}>
         <ThemeProvider>
           <AuthProvider>
             <RootNavigation />
           </AuthProvider>
         </ThemeProvider>
-      </QueryClientProvider>
-    </GestureHandlerRootView>
+      </GestureHandlerRootView>
+    </QueryClientProvider>
   );
 }
 

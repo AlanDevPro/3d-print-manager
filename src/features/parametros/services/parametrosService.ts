@@ -1,14 +1,14 @@
-import { supabase } from "@/services/supabase/client";
+import { supabase } from "../../../../supabase/client";
 import {
-  mapDbToParametros,
-  mapImpresoraToDb,
-  mapParametrosToDbConfig,
+    mapDbToParametros,
+    mapImpresoraToDb,
+    mapParametrosToDbConfig,
 } from "../mappers/parametrosMapper";
 import {
-  ImpresoraDepreciacion,
-  PARAMETROS_VACIOS,
-  ParametrosOperativos,
-  ReglaMargenGanancia,
+    ImpresoraDepreciacion,
+    PARAMETROS_VACIOS,
+    ParametrosOperativos,
+    ReglaMargenGanancia,
 } from "../types";
 
 export const parametrosService = {

@@ -1,7 +1,7 @@
 // src/features/auth/services/perfilService.ts
-import { supabase } from "@/services/supabase/client";
 import { decode } from "base64-arraybuffer";
 import * as FileSystem from "expo-file-system/legacy";
+import { supabase } from "../../../../supabase/client";
 
 export type RolUsuario = "admin" | "empleado" | "cliente" | "propietario";
 

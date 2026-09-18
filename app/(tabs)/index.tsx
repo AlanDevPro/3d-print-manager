@@ -1,6 +1,5 @@
 // app/(tabs)/index.tsx
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { AccionesRapidasRow } from "@/features/dashboard/components/AccionesRapidasRow";
 import { BrandHeader } from "@/features/dashboard/components/BrandHeader";
 import { CatalogoSection } from "@/features/dashboard/components/CatalogoSection";
 import { CotizacionesPendientesSection } from "@/features/dashboard/components/CotizacionesPendientesSection";
@@ -9,7 +8,7 @@ import { KpiCarousel } from "@/features/dashboard/components/KpiCarousel";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { useTheme } from "@/hooks/useTheme";
 import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import React, { useCallback } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -77,12 +76,11 @@ export default function InicioScreen() {
         )}
 
         <KpiCarousel theme={theme} kpis={kpis} />
-        <AccionesRapidasRow theme={theme} />
-        <EstadoTallerSection theme={theme} impresoras={impresoras} />
         <CotizacionesPendientesSection
           theme={theme}
           cotizaciones={cotizacionesPendientes}
         />
+        <EstadoTallerSection theme={theme} impresoras={impresoras} />
         <CatalogoSection theme={theme} catalogo={catalogo} />
       </ScrollView>
     </SafeAreaView>

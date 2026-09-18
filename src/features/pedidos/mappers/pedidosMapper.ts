@@ -162,6 +162,8 @@ export function mapPedidoFromDb(row: PedidoRow): Pedido {
       tipo: row.envio_tipo,
       costo: Number(row.envio_costo ?? 0),
       tracking: row.envio_tracking ?? "",
+      envioDireccion: row.envio_direccion ?? "",
+      ubicacionUrl: row.envio_ubicacion_url,
       checklist: (row.pedido_checklist_items ?? []).map((item) => ({
         id: item.id,
         label: item.label,

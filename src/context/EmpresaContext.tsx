@@ -3,14 +3,14 @@ import { mapDbToEmpresa } from "@/features/empresa/mappers/empresaMapper";
 import { guardarEmpresaService } from "@/features/empresa/services/empresaService";
 import type { EmpresaInfo } from "@/features/empresa/types";
 import type { RolEmpresa } from "@/features/finanzas/utils/finanzasAcceso";
-import { supabase } from "@/services/supabase/client";
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useState,
 } from "react";
+import { supabase } from "../../supabase/client";
 
 interface EmpresaContextValue {
   empresa: EmpresaInfo | null;
@@ -107,7 +107,7 @@ export function EmpresaProvider({ children, userId }: EmpresaProviderProps) {
       try {
         const empresaActualizada = await guardarEmpresaService(
           nuevaInfo,
-          empresaId
+          empresaId,
         );
 
         const empresaFormateada: EmpresaInfo = {
@@ -134,7 +134,7 @@ export function EmpresaProvider({ children, userId }: EmpresaProviderProps) {
         setGuardando(false);
       }
     },
-    [empresaId]
+    [empresaId],
   );
 
   useEffect(() => {
@@ -157,7 +157,7 @@ export function EmpresaProvider({ children, userId }: EmpresaProviderProps) {
         },
         () => {
           cargarEmpresaActual();
-        }
+        },
       )
       .subscribe();
 
@@ -188,7 +188,7 @@ export function useEmpresa() {
   const context = useContext(EmpresaContext);
   if (!context) {
     throw new Error(
-      "useEmpresa debe ser utilizado dentro de un EmpresaProvider"
+      "useEmpresa debe ser utilizado dentro de un EmpresaProvider",
     );
   }
   return context;

@@ -2,6 +2,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import {
   Linking,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -48,42 +49,29 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
   const prioridad = calcularPrioridad(pedido.fechaEntregaISO, pedido.estado);
   const prioridadCfg = PRIORIDAD_CONFIG[prioridad];
 
-  // Cálculo profesional del porcentaje de avance de impresión (Sincronizado con el hook)
   const obtenerProgresoImpresion = (p: Pedido): number => {
     if (p.estado === "pendiente") return 0;
     if (p.estado === "listo" || p.estado === "entregado") return 1;
 
     if (p.impresion) {
       const impresionAny = p.impresion as any;
-
-      // 1. Si ya viene un progreso numérico explícito, úsalo
       if (typeof impresionAny.progreso === "number") {
         return impresionAny.progreso;
       }
-
       const inicio = impresionAny.fechaInicioImpresion;
       const horasPlanificadas =
         impresionAny.intentoActual?.horasPlanificadas ??
         impresionAny.tiempoImpresionHoras ??
         0;
 
-      // 2. Cálculo en base al tiempo transcurrido (idéntico al hook de impresión)
       if (p.estado === "en_impresion" && inicio && horasPlanificadas > 0) {
         const inicioMs = new Date(inicio).getTime();
         const totalMs = horasPlanificadas * 60 * 60 * 1000;
         const transcurridoMs = Date.now() - inicioMs;
         const calculado = transcurridoMs / totalMs;
-        return Math.min(Math.max(calculado, 0), 1); // Limitar estrictamente entre 0 y 1
-      }
-
-      // 3. Fallback a horas actuales si estuvieran registradas
-      if (impresionAny.horasActuales && horasPlanificadas > 0) {
-        const calculado = impresionAny.horasActuales / horasPlanificadas;
         return Math.min(Math.max(calculado, 0), 1);
       }
     }
-
-    // 4. Si no hay datos suficientes, retornamos 0 en lugar del 50% estático anterior
     return 0;
   };
 
@@ -109,28 +97,31 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
   };
 
   return (
-    <TouchableOpacity
-      style={[
+    <Pressable
+      style={({ pressed }) => [
         styles.card,
         { backgroundColor: theme.bgSecondary },
         prioridad !== "normal" && {
           borderWidth: 1.5,
           borderColor: prioridadCfg.color + "66",
         },
+        pressed && { opacity: 0.95 },
       ]}
-      activeOpacity={0.9}
       onPress={onPress}
     >
-      {/* 1. SECCIÓN SUPERIOR: CARRUSEL DE IMÁGENES CON ELEMENTOS SUPERPUESTOS */}
+      {/* 1. SECCIÓN SUPERIOR: CARRUSEL DE IMÁGENES */}
+      {/* Usamos un Pressable hijo o pasamos la acción para garantizar que un toque en la imagen abra el detalle */}
       <View style={styles.imageContainer}>
-        <CarruselImagenesCotizacion
-          imagenes={imagenesParaCarrusel}
-          height={140}
-        />
+        <Pressable onPress={onPress} style={{ flex: 1 }}>
+          <CarruselImagenesCotizacion
+            imagenes={imagenesParaCarrusel}
+            height={140}
+          />
+        </Pressable>
         <View style={styles.imageOverlay} pointerEvents="none" />
 
         {/* Fila superior superpuesta */}
-        <View style={styles.topOverlayRow}>
+        <View style={styles.topOverlayRow} pointerEvents="none">
           <View style={styles.codigoBadge}>
             <Ionicons name="pricetag" size={10} color="#FFFFFF" />
             <Text style={styles.codigoBadgeText}>{pedido.codigo}</Text>
@@ -145,7 +136,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
         </View>
 
         {/* Fila inferior superpuesta */}
-        <View style={styles.bottomOverlayRow}>
+        <View style={styles.bottomOverlayRow} pointerEvents="none">
           <Text style={styles.nombrePiezaText} numberOfLines={1}>
             {pedido.pieza}
           </Text>
@@ -170,7 +161,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
         </View>
       </View>
 
-      {/* 2. SECCIÓN CLIENTE Y ACCIÓN DE BOTÓN (ENTREGAR / CHATEAR) */}
+      {/* 2. SECCIÓN CLIENTE Y ACCIÓN DE BOTÓN */}
       <View style={styles.clienteRow}>
         <Ionicons
           name="person-circle-outline"
@@ -205,7 +196,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
             style={[styles.accionPillBtn, { backgroundColor: "#10B981" }]}
             onPress={(e) => {
               e.stopPropagation();
-              onPress(); // abre el modal de detalle
+              onPress();
             }}
             activeOpacity={0.85}
           >
@@ -226,7 +217,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
         )}
       </View>
 
-      {/* 3. BARRA DE PROGRESO DE IMPRESIÓN (SIEMPRE VISIBLE) */}
+      {/* 3. BARRA DE PROGRESO DE IMPRESIÓN */}
       <View style={styles.progresoRow}>
         <Ionicons name="print-outline" size={12} color={theme.textSecondary} />
         <View
@@ -248,7 +239,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
         </Text>
       </View>
 
-      {/* 4. SECCIÓN INFERIOR: FECHA, ENVÍO, MÉTODO Y PRECIOS */}
+      {/* 4. SECCIÓN INFERIOR */}
       <View
         style={[
           styles.footerContainer,
@@ -322,7 +313,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
           </View>
         </View>
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 

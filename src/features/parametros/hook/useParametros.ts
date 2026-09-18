@@ -1,8 +1,12 @@
 // src/features/parametros/hooks/useParametros.ts
 import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../../../../supabase/client";
 import { parametrosService } from "../services/parametrosService";
-import { PARAMETROS_VACIOS, ParametrosOperativos, ReglaMargenGanancia } from "../types";
-import { supabase } from "@/services/supabase/client";
+import {
+  PARAMETROS_VACIOS,
+  ParametrosOperativos,
+  ReglaMargenGanancia,
+} from "../types";
 
 interface UseParametrosResult {
   parametros: ParametrosOperativos | null;
@@ -11,7 +15,7 @@ interface UseParametrosResult {
   error: string | null;
   actualizarSeccion: <K extends keyof ParametrosOperativos>(
     seccion: K,
-    valores: Partial<ParametrosOperativos[K]>
+    valores: Partial<ParametrosOperativos[K]>,
   ) => void;
   guardarCambios: () => Promise<void>;
   recargar: () => Promise<void>;
@@ -21,7 +25,9 @@ interface UseParametrosResult {
 }
 
 export function useParametros(empresaId: string | null): UseParametrosResult {
-  const [parametros, setParametros] = useState<ParametrosOperativos | null>(null);
+  const [parametros, setParametros] = useState<ParametrosOperativos | null>(
+    null,
+  );
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +70,7 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
           table: "configuracion_empresa",
           filter: `empresa_id=eq.${empresaId}`,
         },
-        () => cargar()
+        () => cargar(),
       )
       .on(
         "postgres_changes",
@@ -74,7 +80,7 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
           table: "impresoras",
           filter: `empresa_id=eq.${empresaId}`,
         },
-        () => cargar()
+        () => cargar(),
       )
       .on(
         "postgres_changes",
@@ -84,7 +90,7 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
           table: "reglas_margen_ganancia",
           filter: `empresa_id=eq.${empresaId}`,
         },
-        () => cargar()
+        () => cargar(),
       )
       .subscribe();
 
@@ -115,7 +121,8 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
     try {
       await parametrosService.saveConfiguracion(empresaId, parametros);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Error al guardar parámetros";
+      const msg =
+        e instanceof Error ? e.message : "Error al guardar parámetros";
       setError(msg);
       throw e;
     } finally {
@@ -128,7 +135,10 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
     async (regla: Omit<ReglaMargenGanancia, "id">) => {
       if (!empresaId) return;
       try {
-        const nuevaRegla = await parametrosService.addReglaMargen(empresaId, regla);
+        const nuevaRegla = await parametrosService.addReglaMargen(
+          empresaId,
+          regla,
+        );
         setParametros((prev) => {
           if (!prev) return prev;
           const reglasActuales = prev.tarifas?.reglasMargen ?? [];
@@ -147,7 +157,7 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
         throw e;
       }
     },
-    [empresaId, cargar]
+    [empresaId, cargar],
   );
 
   const eliminarRegla = useCallback(
@@ -172,7 +182,7 @@ export function useParametros(empresaId: string | null): UseParametrosResult {
         throw e;
       }
     },
-    [cargar]
+    [cargar],
   );
 
   return {

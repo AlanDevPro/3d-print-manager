@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/services/supabase/client";
 import { usePerfilHibrido } from "@/features/auth/hooks/usePerfilHibrido";
 import { RolUsuario } from "@/features/auth/types";
+import { Session, User } from "@supabase/supabase-js";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { supabase } from "../../supabase/client";
 
 export interface Profile {
   id: string;
@@ -36,7 +36,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const user = session?.user ?? null;
 
   // 1. Delegamos la obtención, caché y sincronización en tiempo real del perfil al hook híbrido
-  const { data: rawProfile, isLoading: isProfileLoading, refetch } = usePerfilHibrido(user?.id);
+  const {
+    data: rawProfile,
+    isLoading: isProfileLoading,
+    refetch,
+  } = usePerfilHibrido(user?.id);
 
   // 2. Control del ciclo de vida de autenticación (JWT y tokens de Supabase Auth)
   useEffect(() => {
@@ -49,7 +53,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       (_event, currentSession) => {
         setSession(currentSession);
         setSessionInitializing(false);
-      }
+      },
     );
 
     return () => {
@@ -70,7 +74,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     : null;
 
   // La app se considera inicializada cuando la sesión resuelve Y cuando finaliza la carga del perfil
-  const initialized = !sessionInitializing && !(Boolean(user) && isProfileLoading);
+  const initialized =
+    !sessionInitializing && !(Boolean(user) && isProfileLoading);
 
   const refreshProfile = async () => {
     await refetch();

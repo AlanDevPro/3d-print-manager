@@ -22,7 +22,7 @@ export function mapDbToParametros(
     id: String(i.id ?? ""),
     nombre: [i.marca, i.modelo].filter(Boolean).join(" ") || "Impresora 3D",
     costo: Number(i.costo_compra ?? 0),
-    horasImpresas: 0,
+    horasImpresas: Number(i.horas_uso_total ?? 0),
     vidaUtilHoras: Number(i.vida_util_horas ?? 3000),
     potenciaWatts: Number(i.potencia_watts ?? 150),
     costoMantenimientoHora: Number(i.costo_mantenimiento_hora ?? 0.5),

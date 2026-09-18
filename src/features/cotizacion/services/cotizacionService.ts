@@ -1,7 +1,7 @@
-import { supabase } from "@/services/supabase/client";
 import { decode } from "base64-arraybuffer";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
+import { supabase } from "../../../../supabase/client";
 import type { ResultadoCotizacion } from "../types";
 
 interface PiezaFotoInput {

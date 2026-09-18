@@ -66,9 +66,13 @@ export function PagoSeccion({
     PAGO_CONFIG[pedido.pago.estado] || PAGO_CONFIG.sin_pagar;
 
   const handleConfirmarEntrega = () => {
+    const yaPagado = pedido.pago.estado === "pagado";
+
     Alert.alert(
-      "Confirmar pago y entrega",
-      "Esto registrará el cobro final, generará el ingreso correspondiente y marcará el pedido como entregado. ¿Continuar?",
+      yaPagado ? "Confirmar entrega" : "Confirmar pago y entrega",
+      yaPagado
+        ? "El pago ya fue confirmado. Esto marcará el pedido como entregado. ¿Continuar?"
+        : "Esto registrará el cobro final, generará el ingreso correspondiente y marcará el pedido como entregado. ¿Continuar?",
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -235,7 +239,7 @@ export function PagoSeccion({
           </View>
         )}
 
-        {/* 1. ESTADO PENDIENTE: Botón para verificar anticipo */}
+        {/* 1. ESTADO PENDIENTE: Botón para verificar anticipo / pago total */}
         {pedido.estado === "pendiente" &&
           (puedeVerificarAnticipo ? (
             <TouchableOpacity
@@ -262,7 +266,9 @@ export function PagoSeccion({
                   />
                   <Text style={styles.confirmarBtnText}>
                     {pedido.pago.total > 0
-                      ? "Verificar pago y pasar a producción"
+                      ? pedido.pago.tipo === "pago_final"
+                        ? "Verificar pago total y pasar a producción"
+                        : "Verificar anticipo y pasar a producción"
                       : "Monto total inválido (0 Bs)"}
                   </Text>
                 </>
@@ -270,7 +276,7 @@ export function PagoSeccion({
             </TouchableOpacity>
           ) : (
             <View style={styles.esperandoComprobanteBanner}>
-              <Ionicons name="hourglass-outline" size={16} color="#F59E0B" />
+              <Ionicons name="hourglass-outline" size={16} color="#D97706" />
               <Text style={styles.esperandoComprobanteText}>
                 Este método requiere comprobante — esperando que el cliente lo
                 suba
@@ -278,65 +284,102 @@ export function PagoSeccion({
             </View>
           ))}
 
-        {/* 2. ESTADO EN_IMPRESION: Mensaje de anticipo verificado */}
+        {/* 2. ESTADO EN_IMPRESION: Mensaje adaptativo según estado del pago */}
         {pedido.estado === "en_impresion" && (
           <View style={styles.verificadoBanner}>
             <Ionicons name="shield-checkmark" size={16} color="#10B981" />
             <Text style={styles.verificadoBannerText}>
-              Pago del anticipo verificado correctamente
+              {pedido.pago.estado === "pagado"
+                ? "Pago total verificado correctamente"
+                : "Pago del anticipo verificado correctamente"}
             </Text>
           </View>
         )}
 
-        {/* 3. ESTADO LISTO: Botón confirmar pago y entrega (sin validar pago final pendiente) */}
-        {pedido.estado === "listo" && (
-          <>
-            {esQr && qrPagoUrl && (
-              <View style={styles.qrEmpresaWrapper}>
-                <Text
-                  style={[
-                    styles.comprobanteLabel,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  QR de la empresa
+        {/* 3. ESTADO LISTO: Condicional según si el saldo ya está totalmente cubierto */}
+        {pedido.estado === "listo" &&
+          (pedido.pago.estado === "pagado" ? (
+            <>
+              <View style={styles.verificadoBanner}>
+                <Ionicons name="shield-checkmark" size={16} color="#10B981" />
+                <Text style={styles.verificadoBannerText}>
+                  Pago confirmado. Pedido listo para entregar.
                 </Text>
-                <Image
-                  source={{ uri: qrPagoUrl }}
-                  style={styles.qrEmpresaImage}
-                  resizeMode="contain"
-                />
               </View>
-            )}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              disabled={confirmando}
-              style={[
-                styles.confirmarBtn,
-                { backgroundColor: "#10B981" },
-                confirmando && { opacity: 0.7 },
-              ]}
-              onPress={handleConfirmarEntrega}
-            >
-              {confirmando ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <>
-                  <Ionicons
-                    name="checkmark-done-outline"
-                    size={18}
-                    color="#FFFFFF"
-                  />
-                  <Text style={styles.confirmarBtnText}>
-                    Confirmar pago y entrega del pedido
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={confirmando}
+                style={[
+                  styles.confirmarBtn,
+                  { backgroundColor: "#10B981" },
+                  confirmando && { opacity: 0.7 },
+                ]}
+                onPress={handleConfirmarEntrega}
+              >
+                {confirmando ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={18}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.confirmarBtnText}>
+                      Confirmar entrega del pedido
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              {esQr && qrPagoUrl && (
+                <View style={styles.qrEmpresaWrapper}>
+                  <Text
+                    style={[
+                      styles.comprobanteLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    QR de la empresa
                   </Text>
-                </>
+                  <Image
+                    source={{ uri: qrPagoUrl }}
+                    style={styles.qrEmpresaImage}
+                    resizeMode="contain"
+                  />
+                </View>
               )}
-            </TouchableOpacity>
-          </>
-        )}
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={confirmando}
+                style={[
+                  styles.confirmarBtn,
+                  { backgroundColor: "#10B981" },
+                  confirmando && { opacity: 0.7 },
+                ]}
+                onPress={handleConfirmarEntrega}
+              >
+                {confirmando ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={18}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.confirmarBtnText}>
+                      Confirmar pago y entrega del pedido
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </>
+          ))}
 
-        {/* 4. ESTADO ENTREGADO: Mensaje de pago completo y pedido entregado */}
+        {/* 4. ESTADO ENTREGADO: Mensaje final */}
         {pedido.estado === "entregado" && (
           <View style={styles.verificadoBanner}>
             <Ionicons name="shield-checkmark" size={16} color="#10B981" />

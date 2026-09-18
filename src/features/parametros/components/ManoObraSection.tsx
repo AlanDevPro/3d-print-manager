@@ -5,7 +5,7 @@ import { MonedaCodigo } from "@/features/parametros/types";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useContext } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ParametroCampoNumero } from "../ParametroCampo";
+import { ParametroCampoNumero } from "../../../components/ui/ParametroCampo";
 
 interface ManoObraSectionProps {
   tiempoInvertidoMinutos: number;
@@ -40,6 +40,7 @@ export function ManoObraSection({
     <>
       <ParametroCampoNumero
         label="Tiempo dedicación por impresión (a)"
+        icon="time-outline" // ⏱️ Icono para tiempo y dedicación
         value={tiempoInvertidoMinutos}
         onChange={onChangeTiempo}
         sufijo="min"
@@ -47,6 +48,7 @@ export function ManoObraSection({
 
       <ParametroCampoNumero
         label="Sueldo Mensual Objetivo (b)"
+        icon="cash-outline" // 💵 Icono para sueldos, dinero y compensación
         value={sueldoMensual}
         onChange={onChangeSueldo}
         sufijo={monedaPrincipal}

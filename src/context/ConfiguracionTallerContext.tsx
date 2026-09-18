@@ -1,17 +1,17 @@
 // src/context/ConfiguracionTallerContext.tsx
 import { mapDbToParametros } from "@/features/parametros/mappers/parametrosMapper";
 import {
-  PARAMETROS_VACIOS,
-  ParametrosOperativos,
+    PARAMETROS_VACIOS,
+    ParametrosOperativos,
 } from "@/features/parametros/types";
-import { supabase } from "@/services/supabase/client";
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useState,
 } from "react";
+import { supabase } from "../../supabase/client";
 
 export interface DatosTallerCompletos {
   configuracion: any | null;

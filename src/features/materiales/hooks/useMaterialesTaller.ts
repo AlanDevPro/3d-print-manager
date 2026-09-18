@@ -1,18 +1,18 @@
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { supabase } from "@/services/supabase/client";
 import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../../../../supabase/client";
 import {
-  getConfiguracionEmpresa,
-  getEmpresaIdByUserId,
-  getImpresorasActivas,
-  getMaterialesActivos,
-  getReglasMargenGanancia,
+    getConfiguracionEmpresa,
+    getEmpresaIdByUserId,
+    getImpresorasActivas,
+    getMaterialesActivos,
+    getReglasMargenGanancia,
 } from "../services/materialesService";
 import type {
-  ConfiguracionEmpresa,
-  Impresora,
-  Material,
-  ReglaMargenGanancia,
+    ConfiguracionEmpresa,
+    Impresora,
+    Material,
+    ReglaMargenGanancia,
 } from "../types";
 
 export function useMaterialesTaller() {
@@ -79,7 +79,7 @@ export function useMaterialesTaller() {
         async () => {
           const matsActualizados = await getMaterialesActivos(empresaId);
           setMateriales(matsActualizados);
-        }
+        },
       )
       // 2. Cambios en Impresoras
       .on(
@@ -93,7 +93,7 @@ export function useMaterialesTaller() {
         async () => {
           const impsActualizadas = await getImpresorasActivas(empresaId);
           setImpresoras(impsActualizadas);
-        }
+        },
       )
       // 3. Cambios en Configuración (Mano de obra, Energía/KWh, Tasa de fallo)
       .on(
@@ -107,7 +107,7 @@ export function useMaterialesTaller() {
         async () => {
           const cfgActualizada = await getConfiguracionEmpresa(empresaId);
           setConfiguracion(cfgActualizada);
-        }
+        },
       )
       // 4. Cambios en Reglas de Margen
       .on(
@@ -121,7 +121,7 @@ export function useMaterialesTaller() {
         async () => {
           const reglasActualizadas = await getReglasMargenGanancia(empresaId);
           setReglasMargen(reglasActualizadas);
-        }
+        },
       )
       .subscribe();
 

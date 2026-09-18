@@ -1,12 +1,18 @@
 // src/features/pedidos/components/DetallePedidoModal.tsx
+import { useEmpresaActual } from "@/context/EmpresaContext";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useEmpresaActual } from "@/context/EmpresaContext";
 import { fetchEmpresaContacto } from "../services/pedidosService";
 import { EstadoPedido, Pedido } from "../types";
 import { ClienteSeccion } from "./modal/ClienteSeccion";
@@ -47,7 +53,9 @@ export function DetallePedidoModal({
 }: DetallePedidoModalProps) {
   const bottomSheetRef = useRef<BottomSheet>(null);
   const verificadoAnteriorRef = useRef<boolean | undefined>(undefined);
-  const autocierreTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autocierreTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const { empresaId } = useEmpresaActual();
   const [contacto, setContacto] = useState<{
@@ -114,7 +122,7 @@ export function DetallePedidoModal({
         pressBehavior="close"
       />
     ),
-    []
+    [],
   );
 
   return (
@@ -142,10 +150,7 @@ export function DetallePedidoModal({
                 color={theme?.textSecondary}
               />
               <Text
-                style={[
-                  styles.modalCodigo,
-                  { color: theme?.textSecondary },
-                ]}
+                style={[styles.modalCodigo, { color: theme?.textSecondary }]}
               >
                 {pedido.codigo ?? "SIN CÓDIGO"}
               </Text>
@@ -158,11 +163,7 @@ export function DetallePedidoModal({
                   { backgroundColor: (theme?.primary ?? "#000") + "1A" },
                 ]}
               >
-                <Ionicons
-                  name="star"
-                  size={11}
-                  color={theme?.primary}
-                />
+                <Ionicons name="star" size={11} color={theme?.primary} />
                 <Text
                   style={[
                     styles.recurrenteBadgeText,
@@ -177,14 +178,8 @@ export function DetallePedidoModal({
 
           {/* Nombre de la pieza e icono del modelo 3D */}
           <View style={styles.piezaRow}>
-            <Ionicons
-              name="cube-outline"
-              size={20}
-              color={theme?.primary}
-            />
-            <Text
-              style={[styles.modalPieza, { color: theme?.textPrimary }]}
-            >
+            <Ionicons name="cube-outline" size={20} color={theme?.primary} />
+            <Text style={[styles.modalPieza, { color: theme?.textPrimary }]}>
               {pedido.pieza ?? "Pieza sin nombre"}
             </Text>
           </View>
@@ -196,21 +191,12 @@ export function DetallePedidoModal({
               size={13}
               color={theme?.textSecondary}
             />
-            <Text
-              style={[
-                styles.modalFecha,
-                { color: theme?.textSecondary },
-              ]}
-            >
+            <Text style={[styles.modalFecha, { color: theme?.textSecondary }]}>
               Entrega: {pedido.fechaEntregaTexto ?? "Por definir"}
             </Text>
           </View>
 
-          <EstadoSelector
-            theme={theme}
-            estadoActual={pedido.estado}
-            onSeleccionar={(estado) => onCambiarEstado(pedido, estado)}
-          />
+          <EstadoSelector theme={theme} estadoActual={pedido.estado} />
 
           <ClienteSeccion
             theme={theme}
@@ -220,7 +206,7 @@ export function DetallePedidoModal({
             onWhatsapp={() =>
               onWhatsapp(
                 pedido,
-                `Hola ${pedido.cliente?.nombre ?? ""}, te escribimos de JEDD3DLAB sobre tu pedido ${pedido.codigo ?? ""}.`
+                `Hola ${pedido.cliente?.nombre ?? ""}, te escribimos de JEDD3DLAB sobre tu pedido ${pedido.codigo ?? ""}.`,
               )
             }
           />
@@ -271,10 +257,7 @@ export function DetallePedidoModal({
               color={theme?.textSecondary}
             />
             <Text
-              style={[
-                styles.cerrarBtnText,
-                { color: theme?.textSecondary },
-              ]}
+              style={[styles.cerrarBtnText, { color: theme?.textSecondary }]}
             >
               Cerrar
             </Text>

@@ -1,8 +1,8 @@
 //src/features/pedidos/hooks/usePedidos.ts
 import { useEmpresaActual } from "@/context/EmpresaContext";
-import { supabase } from "@/services/supabase/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
+import { supabase } from "../../../../supabase/client";
 import { estadoConfig, ESTADOS } from "../constants";
 import { mapPedidosFromDb } from "../mappers/pedidosMapper";
 import {
@@ -113,9 +113,7 @@ export function usePedidos() {
 
   const pedidosFiltrados = useMemo(() => {
     let lista =
-      filtro === "todos"
-        ? pedidos
-        : pedidos.filter((p) => p.estado === filtro);
+      filtro === "todos" ? pedidos : pedidos.filter((p) => p.estado === filtro);
     if (busqueda.trim()) {
       const q = busqueda.trim().toLowerCase();
       lista = lista.filter(

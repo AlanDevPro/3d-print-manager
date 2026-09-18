@@ -1,7 +1,7 @@
 // src/features/pedidos/services/pedidosService.ts
 
-import { supabase } from "@/services/supabase/client";
 import { AppState } from "react-native";
+import { supabase } from "../../../../supabase/client";
 import {
   EstadoPedido,
   MetodoPago,
@@ -55,11 +55,12 @@ export const SELECT_PEDIDO_IMPRESION = `
   )
 `;
 
+// ⚠️ INCLUYE 'envio_ubicacion_url' PARA OBTENER LA UBICACIÓN GPS EXACTA DEL PEDIDO
 export const SELECT_PEDIDO_COMPLETO = `
   id, empresa_id, creado_por, cotizacion_id, cliente_id, producto_id, codigo_pedido,
   pieza_descripcion, estado, fecha_entrega,
   pago_total, pago_anticipo_pct, pago_monto_cobrado, pago_estado,
-  envio_tipo, envio_costo, envio_tracking,
+  envio_tipo, envio_costo, envio_tracking, envio_direccion,envio_ubicacion_url,
   foto_final_url, created_at, updated_at,
   clientes ( id, nombre, telefono, direccion, notas ),
   pedido_checklist_items ( id, pedido_id, label, hecho, orden ),
@@ -397,7 +398,6 @@ export function suscribirCambiosPedidos(
   let channel: ReturnType<typeof supabase.channel> | null = null;
 
   const crearCanal = () => {
-    // Si ya existe una instancia previa, nos aseguriamos de limpiarla
     if (channel) {
       supabase.removeChannel(channel);
     }
@@ -453,7 +453,7 @@ export function suscribirCambiosPedidos(
         },
         onChange,
       )
-      .subscribe((status, err) => {
+      .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           console.log(`[Realtime] Conectado a pedidos-realtime-${empresaId}`);
         }
@@ -466,19 +466,15 @@ export function suscribirCambiosPedidos(
       });
   };
 
-  // Inicializar la conexión en el arranque
   crearCanal();
 
-  // Escuchar cuando la app cambia de estado (Background <-> Active)
   const appStateSubscription = AppState.addEventListener(
     "change",
     (nextAppState) => {
       if (nextAppState === "active") {
-        // Al volver a la app, reiniciamos el canal limpiamente y recargamos datos
         crearCanal();
         onChange();
       } else if (nextAppState === "background" || nextAppState === "inactive") {
-        // Al mandar la app al fondo, cerramos el socket ordenadamente para evitar errores innecesarios
         if (channel) {
           supabase.removeChannel(channel);
           channel = null;
@@ -487,7 +483,6 @@ export function suscribirCambiosPedidos(
     },
   );
 
-  // Retornar función de limpieza completa (remueve listener de AppState y canal de Supabase)
   return () => {
     appStateSubscription.remove();
     if (channel) {

@@ -1,7 +1,7 @@
 // src/app/(tabs)/cotizar.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -43,7 +43,7 @@ export default function CotizarScreen() {
   const filamentosList = cotizacion.filamentos as unknown as Filamento[];
   const impresorasList = cotizacion.impresoras as unknown as Impresora[];
 
-  /_ ---------------- VALIDACIÓN SECUENCIAL EN TIEMPO REAL ---------------- _/;
+  /* ---------------- VALIDACIÓN SECUENCIAL EN TIEMPO REAL ---------------- */
   const validacion = useValidacionSecuencial({
     form: cotizacion.form,
     piezas: cotizacion.piezas,
@@ -53,7 +53,7 @@ export default function CotizarScreen() {
     esPersonalizado,
   });
 
-  /_ ---------------- MOTOR DE CÁLCULO EN TIEMPO REAL ---------------- _/;
+  /* ---------------- MOTOR DE CÁLCULO EN TIEMPO REAL ---------------- */
   useAutoCalculoCotizacion({
     habilitado: validacion.todoValido,
     form: cotizacion.form,
@@ -78,7 +78,7 @@ export default function CotizarScreen() {
     return cotizacion.guardar(options);
   };
 
-  /_ ---------------- ENVÍO DE VOUCHER POR WHATSAPP ---------------- _/;
+  /* ---------------- ENVÍO DE VOUCHER POR WHATSAPP ---------------- */
   const { enviar: handleEnviarWhatsapp } = useEnviarVoucherCliente({
     resultado: cotizacion.resultado,
     cantidad: validacion.cantidadTotal,

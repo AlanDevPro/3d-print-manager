@@ -1,9 +1,12 @@
 // src/features/parametros/components/TarifasSection.tsx
 
-import React from "react";
 import { ParametroCampoNumero } from "@/components/ui/ParametroCampo";
-import { EspecificacionMaquina, TarifasMoneda } from "@/features/parametros/types";
 import { useConfiguracionTaller } from "@/context/ConfiguracionTallerContext";
+import {
+  EspecificacionMaquina,
+  TarifasMoneda,
+} from "@/features/parametros/types";
+import React from "react";
 import { EspecificacionesMaquinaCard } from "./EspecificacionesMaquinaCard";
 import { MonedaSelector } from "./MonedaSelector";
 import { ReglasMargenCard } from "./ReglasMargenCard";
@@ -24,14 +27,14 @@ export function TarifasSection({
   onChange,
 }: TarifasSectionProps) {
   const activeEntityId = empresaId ?? userId ?? undefined;
-  
+
   // Reactividad desde el contexto
   const { impresorasRaw } = useConfiguracionTaller();
 
   // 🟢 Enfoque Híbrido: Prioriza impresoras pasadas por prop (si existen y tienen datos)
   // o cae en el fallback reactivo en tiempo real del Contexto
-  const impresorasEfectivas = 
-    (impresoras && impresoras.length > 0) ? impresoras : (impresorasRaw ?? []);
+  const impresorasEfectivas =
+    impresoras && impresoras.length > 0 ? impresoras : (impresorasRaw ?? []);
 
   return (
     <>
@@ -42,6 +45,7 @@ export function TarifasSection({
 
       <ParametroCampoNumero
         label="Tarifa Eléctrica"
+        icon="flash-outline" // ⚡ Icono moderno relacionado con energía/electricidad
         value={tarifas.tarifaElectricaKwh ?? 0}
         onChange={(tarifaElectricaKwh) =>
           onChange({ tarifaElectricaKwh: tarifaElectricaKwh ?? 0 })

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "977662017012",
+    "project_id": "cotizador3d-82826",
+    "storage_bucket": "cotizador3d-82826.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:977662017012:android:89f36d67a862316fd0cda1",
+        "android_client_info": {
+          "package_name": "com.alandevprosteam.cotizador3d"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBu2lovJrWTtG1n_wNq9apg4X_D2fKWvBE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

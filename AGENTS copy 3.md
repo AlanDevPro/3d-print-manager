@@ -1,206 +1,249 @@
-// app/(tabs)/finanzas.tsx
-import { useTheme } from "@/hooks/useTheme";
-import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+--src/services/supabase/migrations/2026xxxx_notificaciones.sql
+-- ==========================================
+-- TABLA DE NOTIFICACIONES
+-- ==========================================
+create table if not exists public.notificaciones (
+id uuid primary key default gen_random_uuid(),
+empresa_id uuid not null references public.empresas(id) on delete cascade,
+pedido_id uuid references public.pedidos(id) on delete set null,
+tipo text not null check (tipo in (
+'comprobante_subido',
+'pago_verificado',
+'ingreso_anticipo',
+'ingreso_pago_final',
+'egreso_perdida_material',
+'impresion_completada',
+'impresion_fallida',
+'pedido_listo',
+'pedido_entregado'
+)),
+titulo text not null,
+cuerpo text not null,
+data jsonb not null default '{}'::jsonb,
+leida boolean not null default false,
+created_at timestamptz not null default now()
+);
 
-import { useEmpresaActual } from "@/context/EmpresaContext";
-import { useFilamentosBajoStock } from "@/features/finanzas/hooks/useFilamentosBajoStock";
-import { useFinanzasResumen } from "@/features/finanzas/hooks/useFinanzasResumen";
-import { useMetaMensual } from "@/features/finanzas/hooks/useMetaMensual";
-import { useRankingClientes } from "@/features/finanzas/hooks/useRankingClientes";
-import { useRankingProductos } from "@/features/finanzas/hooks/useRankingProductos";
-import { useTendenciaFinanciera } from "@/features/finanzas/hooks/useTendenciaFinanciera";
-import { Periodo } from "@/features/finanzas/types";
-import { puedeVerFinanzas } from "@/features/finanzas/utils/finanzasAcceso";
-import {
-  calcularMargenMedio,
-  calcularProgresoMeta,
-  calcularPuntoEquilibrio,
-} from "@/features/finanzas/utils/finanzasCalculos";
+create index if not exists idx_notificaciones_empresa
+on public.notificaciones (empresa_id, created_at desc);
 
-import { SeccionBloque } from "@/components/ui/SeccionBloque";
-import { ComparacionMesAnteriorCard } from "@/features/finanzas/components/ComparacionMesAnteriorCard";
-import { EgresosPorCategoriaCard } from "@/features/finanzas/components/EgresosPorCategoriaCard";
-import {
-  FinanzasTab,
-  FinanzasTabs,
-} from "@/features/finanzas/components/FinanzasTabs";
-import { GraficoIngresosEgresos } from "@/features/finanzas/components/GraficoIngresosEgresos";
-import { ListaMovimientos } from "@/features/finanzas/components/ListaMovimientos";
-import { MetaMensualCard } from "@/features/finanzas/components/MetaMensualCard";
-import { MetodoPagoBar } from "@/features/finanzas/components/MetodoPagoBar";
-import { MetricasClaveCard } from "@/features/finanzas/components/MetricasClaveCard";
-import { PeriodoSelector } from "@/features/finanzas/components/PeriodoSelector";
-import { PuntoEquilibrioCard } from "@/features/finanzas/components/PuntoEquilibrioCard";
-import { RankingClientesCard } from "@/features/finanzas/components/RankingClientesCard";
-import { RankingProductosCard } from "@/features/finanzas/components/RankingProductosCard";
-import { ResumenStatsGrid } from "@/features/finanzas/components/ResumenStatsGrid";
+alter table public.notificaciones enable row level security;
 
-// TODO: reemplazar por consulta real cuando tengas registro de gramos impresos
-const GRAMOS_IMPRESOS_MES = 4200;
+-- Solo miembros de la empresa ven sus notificaciones
+create policy "Miembros ven notificaciones de su empresa"
+on public.notificaciones for select
+using (
+empresa_id in (
+select empresa_id from public.empresa_miembros
+where user_id = auth.uid() and estado = 'activo'
+)
+);
 
-export default function FinanzasScreen() {
-  const { theme } = useTheme();
-  const { rol, cargando: cargandoEmpresa } = useEmpresaActual();
-  const [periodo, setPeriodo] = useState<Periodo>("mes");
-  const [tab, setTab] = useState<FinanzasTab>("resumen");
+create policy "Miembros actualizan (marcar leida) sus notificaciones"
+on public.notificaciones for update
+using (
+empresa_id in (
+select empresa_id from public.empresa_miembros
+where user_id = auth.uid() and estado = 'activo'
+)
+);
 
-  const { ingresos, egresos, resumen } = useFinanzasResumen(periodo);
-  const { tendencia, variacionMensual } = useTendenciaFinanciera();
-  const { productos } = useRankingProductos(5);
-  const { clientes } = useRankingClientes(4);
-  const { meta } = useMetaMensual();
-  const { filamentos, filamentosBajoStock } = useFilamentosBajoStock();
+-- ==========================================
+-- FUNCIÓN HELPER PARA INSERTAR NOTIFICACIONES
+-- ==========================================
+create or replace function public.crear_notificacion(
+p_empresa_id uuid,
+p_pedido_id uuid,
+p_tipo text,
+p_titulo text,
+p_cuerpo text,
+p_data jsonb default '{}'::jsonb
+) returns void
+language plpgsql
+security definer
+as $$
+begin
+insert into public.notificaciones (empresa_id, pedido_id, tipo, titulo, cuerpo, data)
+values (p_empresa_id, p_pedido_id, p_tipo, p_titulo, p_cuerpo, p_data);
+end;
 
-  const progresoMeta = calcularProgresoMeta(resumen.totalIngresos, meta);
-  const { falta, alcanzado } = calcularPuntoEquilibrio(
-    resumen.totalIngresos,
-    resumen.totalEgresos,
-  );
-  const margenMedio = calcularMargenMedio(
-    resumen.utilidadNeta,
-    resumen.totalIngresos,
-  );
-  const costoPromedioGramo =
-    GRAMOS_IMPRESOS_MES > 0 ? resumen.totalEgresos / GRAMOS_IMPRESOS_MES : 0;
+$$
+;
 
-  if (cargandoEmpresa) {
-    return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPrimary }]}>
-        <View style={styles.centrado} />
-      </SafeAreaView>
+-- ==========================================
+-- TRIGGER: comprobante subido por el cliente
+-- ==========================================
+create or replace function public.trg_comprobante_subido()
+returns trigger language plpgsql as
+$$
+
+declare
+v_empresa_id uuid;
+v_codigo int;
+begin
+if new.comprobante_url is not null and (old.comprobante_url is null) then
+select empresa_id, codigo_pedido into v_empresa_id, v_codigo
+from public.pedidos where id = new.pedido_id;
+
+    perform public.crear_notificacion(
+      v_empresa_id, new.pedido_id, 'comprobante_subido',
+      'Nuevo comprobante recibido',
+      format('El cliente subió el comprobante del pedido #%s.', v_codigo),
+      jsonb_build_object('pedido_id', new.pedido_id, 'metodo', new.metodo)
     );
-  }
 
-  if (!puedeVerFinanzas(rol)) {
-    return (
-      <SafeAreaView
-        style={[styles.safe, { backgroundColor: theme.bgPrimary }]}
-        edges={["top"]}
-      >
-        <View style={styles.centrado}>
-          <Text style={[styles.title, { color: theme.textPrimary }]}>
-            Acceso restringido
-          </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Solo administradores y empleados de la empresa pueden ver las
-            finanzas.
-          </Text>
-        </View>
-      </SafeAreaView>
+end if;
+return new;
+end;
+
+$$
+;
+
+drop trigger if exists on_comprobante_subido on public.pedido_pagos;
+create trigger on_comprobante_subido
+  after update of comprobante_url on public.pedido_pagos
+  for each row execute function public.trg_comprobante_subido();
+
+-- ==========================================
+-- TRIGGER: pago verificado / ingreso registrado
+-- ==========================================
+create or replace function public.trg_pago_verificado()
+returns trigger language plpgsql as
+$$
+
+declare
+v_empresa_id uuid;
+v_codigo int;
+v_tipo_notif text;
+v_titulo text;
+begin
+if new.verificado = true and (old.verificado is distinct from true) then
+select empresa_id, codigo_pedido into v_empresa_id, v_codigo
+from public.pedidos where id = new.pedido_id;
+
+    v_tipo_notif := case when new.tipo = 'pago_final'
+                         then 'ingreso_pago_final' else 'ingreso_anticipo' end;
+    v_titulo := case when new.tipo = 'pago_final'
+                      then 'Pago final cobrado' else 'Anticipo verificado' end;
+
+    perform public.crear_notificacion(
+      v_empresa_id, new.pedido_id, v_tipo_notif,
+      v_titulo,
+      format('Pedido #%s: se registró un ingreso de %s (%s).', v_codigo, new.monto, new.metodo),
+      jsonb_build_object('monto', new.monto, 'metodo', new.metodo, 'tipo', new.tipo)
     );
-  }
 
-  return (
-    <SafeAreaView
-      style={[styles.safe, { backgroundColor: theme.bgPrimary }]}
-      edges={["top"]}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <View>
-          <Text style={[styles.title, { color: theme.textPrimary }]}>
-            Finanzas
-          </Text>
-        </View>
+end if;
+return new;
+end;
 
-        <PeriodoSelector
-          theme={theme}
-          periodo={periodo}
-          onCambiar={setPeriodo}
-        />
+$$
+;
 
-        <ResumenStatsGrid theme={theme} resumen={resumen} />
+drop trigger if exists on_pago_verificado on public.pedido_pagos;
+create trigger on_pago_verificado
+  after update of verificado on public.pedido_pagos
+  for each row execute function public.trg_pago_verificado();
 
-        <View style={styles.dobleCardRow}>
-          <ComparacionMesAnteriorCard
-            theme={theme}
-            variacion={variacionMensual}
-          />
-          <MetaMensualCard
-            theme={theme}
-            totalIngresos={resumen.totalIngresos}
-            meta={meta}
-            progreso={progresoMeta}
-          />
-        </View>
+-- ==========================================
+-- TRIGGER: egreso registrado (pérdida de material, etc.)
+-- ==========================================
+create or replace function public.trg_egreso_registrado()
+returns trigger language plpgsql as
+$$
 
-        <PuntoEquilibrioCard
-          theme={theme}
-          alcanzado={alcanzado}
-          falta={falta}
-        />
+begin
+perform public.crear_notificacion(
+new.empresa_id, null, 'egreso_perdida_material',
+'Egreso registrado',
+format('%s: -%s (%s)', coalesce(new.concepto, new.categoria), new.monto, new.metodo),
+jsonb_build_object('categoria', new.categoria, 'monto', new.monto)
+);
+return new;
+end;
 
-        <FinanzasTabs theme={theme} tab={tab} onCambiar={setTab} />
+$$
+;
 
-        {tab === "resumen" && (
-          <>
-            <SeccionBloque
-              titulo="Ingresos vs. Egresos — últimos 6 meses"
-              icono="bar-chart-outline"
-              theme={theme}
-            >
-              <GraficoIngresosEgresos theme={theme} tendencia={tendencia} />
-            </SeccionBloque>
+drop trigger if exists on_egreso_registrado on public.egresos;
+create trigger on_egreso_registrado
+  after insert on public.egresos
+  for each row execute function public.trg_egreso_registrado();
 
-            <SeccionBloque
-              titulo="Ingresos por método de pago"
-              icono="card-outline"
-              theme={theme}
-            >
-              <MetodoPagoBar
-                theme={theme}
-                porMetodo={resumen.porMetodoIngresos}
-                total={resumen.totalIngresos}
-              />
-            </SeccionBloque>
+-- ==========================================
+-- TRIGGER: impresión completada / fallida
+-- ==========================================
+create or replace function public.trg_resultado_impresion()
+returns trigger language plpgsql as
+$$
 
-            <RankingProductosCard theme={theme} productos={productos} />
-            <RankingClientesCard theme={theme} clientes={clientes} />
-            <EgresosPorCategoriaCard
-              theme={theme}
-              porCategoria={resumen.porCategoriaEgresos}
-              totalEgresos={resumen.totalEgresos}
-            />
-            <MetricasClaveCard
-              theme={theme}
-              costoPromedioGramo={costoPromedioGramo}
-              margenMedio={margenMedio}
-              gramosImpresos={GRAMOS_IMPRESOS_MES}
-              ticketPromedio={resumen.ticketPromedio}
-            />
-          </>
-        )}
+declare
+v_empresa_id uuid;
+v_codigo int;
+begin
+if new.resultado in ('completado', 'fallido')
+and old.resultado is distinct from new.resultado then
 
-        {tab === "ingresos" && (
-          <ListaMovimientos
-            theme={theme}
-            tipo="ingreso"
-            movimientos={ingresos}
-          />
-        )}
-        {tab === "egresos" && (
-          <ListaMovimientos theme={theme} tipo="egreso" movimientos={egresos} />
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
+    select empresa_id, codigo_pedido into v_empresa_id, v_codigo
+    from public.pedidos where id = new.pedido_id;
 
-const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { padding: 16, paddingBottom: 32, gap: 16 },
-  centrado: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-    gap: 8,
-  },
-  title: { fontSize: 22, fontWeight: "800" },
-  subtitle: { fontSize: 12, marginTop: 2, textAlign: "center" },
-  dobleCardRow: { flexDirection: "row", gap: 10 },
-});
+    if new.resultado = 'completado' then
+      perform public.crear_notificacion(
+        v_empresa_id, new.pedido_id, 'impresion_completada',
+        'Impresión terminada',
+        format('El pedido #%s terminó de imprimirse correctamente.', v_codigo),
+        jsonb_build_object('gramos', new.gramos_reales, 'horas', new.horas_reales)
+      );
+    else
+      perform public.crear_notificacion(
+        v_empresa_id, new.pedido_id, 'impresion_fallida',
+        'Impresión fallida',
+        format('El pedido #%s tuvo un fallo de impresión.', v_codigo),
+        jsonb_build_object('gramos_perdidos', new.gramos_reales, 'horas_perdidas', new.horas_reales)
+      );
+    end if;
+
+end if;
+return new;
+end;
+
+$$
+;
+
+drop trigger if exists on_resultado_impresion on public.pedido_impresion_intentos;
+create trigger on_resultado_impresion
+  after update of resultado on public.pedido_impresion_intentos
+  for each row execute function public.trg_resultado_impresion();
+
+-- ==========================================
+-- TRIGGER: pedido listo / entregado
+-- ==========================================
+create or replace function public.trg_estado_pedido()
+returns trigger language plpgsql as
+$$
+
+begin
+if new.estado = 'listo' and old.estado is distinct from 'listo' then
+perform public.crear_notificacion(
+new.empresa_id, new.id, 'pedido_listo',
+'Pedido listo para entrega',
+format('El pedido #%s ya está listo para entregar.', new.codigo_pedido)
+);
+elsif new.estado = 'entregado' and old.estado is distinct from 'entregado' then
+perform public.crear_notificacion(
+new.empresa_id, new.id, 'pedido_entregado',
+'Pedido entregado',
+format('El pedido #%s fue entregado y cerrado.', new.codigo_pedido)
+);
+end if;
+return new;
+end;
+
+$$
+;
+
+drop trigger if exists on_estado_pedido on public.pedidos;
+create trigger on_estado_pedido
+  after update of estado on public.pedidos
+  for each row execute function public.trg_estado_pedido();
+$$

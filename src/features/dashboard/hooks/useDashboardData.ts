@@ -1,8 +1,8 @@
 // src/features/dashboard/hooks/useDashboardData.ts
 import { useEmpresa } from "@/context/EmpresaContext";
-import { supabase } from "@/services/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { supabase } from "../../../../supabase/client";
 import {
   mapCotizacionToUI,
   mapImpresoraToUI,
@@ -29,47 +29,49 @@ export function useDashboardData() {
   const empresaId = empresa?.id;
 
   // Fetching unificado mediante TanStack Query
-  const { data, isLoading, isFetching, error, refetch } = useQuery<DashboardDataResponse>({
-    queryKey: ["dashboardData", empresaId],
-    queryFn: async () => {
-      if (!empresaId) {
+  const { data, isLoading, isFetching, error, refetch } =
+    useQuery<DashboardDataResponse>({
+      queryKey: ["dashboardData", empresaId],
+      queryFn: async () => {
+        if (!empresaId) {
+          return {
+            impresoras: [],
+            cotizacionesPendientes: [],
+            catalogo: [],
+            kpis: {
+              cotizacionesPendientes: 0,
+              ingresosMes: 0,
+              impresorasEnUso: 0,
+              impresorasTotal: 0,
+            },
+          };
+        }
+
+        const [impresorasRaw, pendientesRaw, ingresos, catalogoRaw] =
+          await Promise.all([
+            fetchImpresoras(empresaId),
+            fetchCotizacionesPendientes(empresaId),
+            fetchIngresosDelMes(empresaId),
+            fetchCatalogoProductos(empresaId),
+          ]);
+
+        const impresoras = impresorasRaw.map(mapImpresoraToUI);
+
         return {
-          impresoras: [],
-          cotizacionesPendientes: [],
-          catalogo: [],
+          impresoras,
+          cotizacionesPendientes: pendientesRaw.map(mapCotizacionToUI),
+          catalogo: catalogoRaw.map(mapProductoToUI),
           kpis: {
-            cotizacionesPendientes: 0,
-            ingresosMes: 0,
-            impresorasEnUso: 0,
-            impresorasTotal: 0,
+            cotizacionesPendientes: pendientesRaw.length,
+            ingresosMes: ingresos.total,
+            impresorasEnUso: impresoras.filter((i) => i.activa && i.enUso)
+              .length,
+            impresorasTotal: impresoras.length,
           },
         };
-      }
-
-      const [impresorasRaw, pendientesRaw, ingresos, catalogoRaw] =
-        await Promise.all([
-          fetchImpresoras(empresaId),
-          fetchCotizacionesPendientes(empresaId),
-          fetchIngresosDelMes(empresaId),
-          fetchCatalogoProductos(empresaId),
-        ]);
-
-      const impresoras = impresorasRaw.map(mapImpresoraToUI);
-
-      return {
-        impresoras,
-        cotizacionesPendientes: pendientesRaw.map(mapCotizacionToUI),
-        catalogo: catalogoRaw.map(mapProductoToUI),
-        kpis: {
-          cotizacionesPendientes: pendientesRaw.length,
-          ingresosMes: ingresos.total,
-          impresorasEnUso: impresoras.filter((i) => i.activa && i.enUso).length,
-          impresorasTotal: impresoras.length,
-        },
-      };
-    },
-    enabled: !!empresaId,
-  });
+      },
+      enabled: !!empresaId,
+    });
 
   // Suscripción en tiempo real a cambios en la base de datos Supabase
   useEffect(() => {
@@ -85,8 +87,10 @@ export function useDashboardData() {
           filter: `empresa_id=eq.${empresaId}`,
         },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["dashboardData", empresaId] });
-        }
+          queryClient.invalidateQueries({
+            queryKey: ["dashboardData", empresaId],
+          });
+        },
       )
       .subscribe();
 

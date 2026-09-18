@@ -1,12 +1,12 @@
-import { useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/services/supabase/client";
-import {
-  getProfile,
-  updateProfile,
-  UserProfile,
-} from "../services/perfilService";
 import { QUERY_KEYS } from "@/constants/queryKeys";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { supabase } from "../../../../supabase/client";
+import {
+    getProfile,
+    updateProfile,
+    UserProfile,
+} from "../services/perfilService";
 
 export function usePerfilHibrido(userId: string | null | undefined) {
   const queryClient = useQueryClient();
@@ -37,14 +37,17 @@ export function usePerfilHibrido(userId: string | null | undefined) {
         },
         (payload) => {
           // Actualización instantánea de la caché local sin hacer request extra
-          queryClient.setQueryData(queryKey, (oldData: UserProfile | undefined) => {
-            if (!oldData) return oldData;
-            return {
-              ...oldData,
-              ...payload.new,
-            };
-          });
-        }
+          queryClient.setQueryData(
+            queryKey,
+            (oldData: UserProfile | undefined) => {
+              if (!oldData) return oldData;
+              return {
+                ...oldData,
+                ...payload.new,
+              };
+            },
+          );
+        },
       )
       // Escuchar cambios de ROL o Empresa en 'empresa_miembros'
       .on(
@@ -58,7 +61,7 @@ export function usePerfilHibrido(userId: string | null | undefined) {
         () => {
           // Re-solicitar el perfil si un Admin cambia el rol o la membresía
           queryClient.invalidateQueries({ queryKey });
-        }
+        },
       )
       .subscribe();
 

@@ -1,10 +1,13 @@
-// src/features/pedidos/types.ts
-
 // ==========================================
 // TIPOS BASE & ENUMS
 // ==========================================
 
-export type EstadoPedido = "pendiente" | "en_impresion" | "listo" | "entregado";
+export type EstadoPedido =
+  | "cancelado"
+  | "pendiente"
+  | "en_impresion"
+  | "listo"
+  | "entregado";
 export type EstadoPago = "sin_pagar" | "anticipo" | "pagado";
 export type MetodoPago = "transferencia" | "efectivo" | "qr";
 export type TipoEnvio = "recoger" | "domicilio";
@@ -72,7 +75,7 @@ export interface CotizacionItemRow {
   peso_gramos: number | null;
   tiempo_impresion_horas: number | null;
   cantidad: number | null;
-  imagen_url: string | null; // ← nuevo
+  imagen_url: string | null;
   impresoras: ImpresoraRelacionRow | null;
   filamentos: FilamentoRelacionRow | null;
 }
@@ -136,7 +139,6 @@ export interface PedidoRow {
   estado: EstadoPedido;
   fecha_entrega: string | null;
 
-  // Estimación e inicio de impresión
   fecha_inicio_impresion: string | null;
   fecha_estimada_listo: string | null;
   horas_impresion_estimadas: number | null;
@@ -149,6 +151,8 @@ export interface PedidoRow {
   envio_tipo: TipoEnvio;
   envio_costo: number | null;
   envio_tracking: string | null;
+  envio_direccion: string | null;
+  envio_ubicacion_url: string | null; // ← Añadido correctamente
 
   foto_final_url: string | null;
   created_at: string;
@@ -196,12 +200,10 @@ export interface Pedido {
   fechaEntregaTexto: string;
   fechaEntregaISO: string;
 
-  // Estimación e inicio de impresión
   fechaInicioImpresion: string | null;
   fechaEstimadaListo: string | null;
   horasImpresionEstimadas: number | null;
 
-  // Detalle de impresión estandarizado
   impresion: ImpresionInfo | null;
 
   pago: {
@@ -218,6 +220,8 @@ export interface Pedido {
     tipo: TipoEnvio;
     costo: number;
     tracking: string;
+    envioDireccion: string;
+    ubicacionUrl: string | null; // ← Añadido correctamente
     checklist: ChecklistItem[];
   };
   fotoFinalUrl: string | null;

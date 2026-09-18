@@ -4,7 +4,7 @@ import {
     ParametroCampoNumero,
     ParametroCampoSwitch,
     ParametroCampoTexto,
-} from "../ParametroCampo";
+} from "../../../components/ui/ParametroCampo";
 
 interface PdfValores {
   encabezadoPdf?: string;

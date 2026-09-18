@@ -1,5 +1,5 @@
 // src/features/dashboard/services/dashboardService.ts
-import { supabase } from "@/services/supabase/client";
+import { supabase } from "../../../../supabase/client";
 import { CotizacionRow, ImpresoraRow, ProductoCatalogoRow } from "../types";
 
 export async function fetchImpresoras(

@@ -2,7 +2,7 @@
 import { ThemeContext } from "@/context/ThemeContext";
 import React, { useContext } from "react";
 import { StyleSheet, Text } from "react-native";
-import { ParametroCampoSwitch } from "../ParametroCampo";
+import { ParametroCampoSwitch } from "../../../components/ui/ParametroCampo";
 
 interface RespaldoValores {
   backupNubeActivo?: boolean;

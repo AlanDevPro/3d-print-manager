@@ -1,4 +1,4 @@
-//src/features/pedidos/hooks/usePedidoActions.ts
+// src/features/pedidos/hooks/usePedidoActions.ts
 import * as Linking from "expo-linking";
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
@@ -10,7 +10,7 @@ import {
   toggleChecklistItem as toggleChecklistItemService,
   verificarPagoPedido as verificarPagoPedidoService,
 } from "../services/pedidosService";
-import { EstadoPedido, MetodoPago, Pedido } from "../types";
+import { EstadoPago, EstadoPedido, MetodoPago, Pedido } from "../types";
 
 export function usePedidoActions(
   actualizarPedidoLocal: (id: string, cambios: Partial<Pedido>) => void,
@@ -88,25 +88,26 @@ export function usePedidoActions(
       const checklistAnterior = pedido.envio.checklist;
       const comprobanteUrlAEliminar = pedido.pago.comprobanteUrl;
 
-      const montoAnticipo =
-        Math.round(
-          pedido.pago.total * (pedido.pago.anticipoPorcentaje / 100) * 100,
-        ) / 100;
+      // 🟢 Ramifica según el tipo real del pago que se está verificando
+      const esPagoTotal = pedido.pago.tipo === "pago_final";
+      const montoOptimista = esPagoTotal
+        ? pedido.pago.total
+        : Math.round(
+            pedido.pago.total * (pedido.pago.anticipoPorcentaje / 100) * 100,
+          ) / 100;
 
+      const estadoPagoOptimista: EstadoPago = esPagoTotal
+        ? "pagado"
+        : "anticipo";
       const nuevoEstado: EstadoPedido = "en_impresion";
 
-      // Optimista: en cuanto se actualiza este estado local, la UI
-      // (PagoSeccion) reemplaza el botón por el banner "Pago del anticipo
-      // verificado correctamente" de inmediato. El modal se cierra solo
-      // unos segundos después (ver DetallePedidoModal), así que ya no
-      // dependemos de un Alert nativo para comunicar el éxito.
       actualizarPedidoLocal(pedido.id, {
         estado: nuevoEstado,
         pago: {
           ...pedido.pago,
           verificado: true,
-          estado: "anticipo",
-          montoCobrado: montoAnticipo,
+          estado: estadoPagoOptimista,
+          montoCobrado: montoOptimista,
           // Ojo: esto es optimista. Si la eliminación real falla, más abajo
           // no revertimos este campo porque el pago SÍ queda verificado;
           // solo avisamos que el comprobante quedó pendiente de limpiar a mano.
@@ -154,7 +155,7 @@ export function usePedidoActions(
 
           Alert.alert(
             "Pago verificado (revisar comprobante)",
-            `El anticipo fue verificado y el pedido pasó a producción, pero no se pudo eliminar el comprobante automáticamente. Bórralo manualmente en Supabase.\n\nDetalle técnico: ${
+            `El pago fue verificado y el pedido pasó a producción, pero no se pudo eliminar el comprobante automáticamente. Bórralo manualmente en Supabase.\n\nDetalle técnico: ${
               detalle || "desconocido"
             }`,
           );

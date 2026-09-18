@@ -1,7 +1,7 @@
 import type { EmpresaInfo } from "@/features/empresa/types";
-import { supabase } from "@/services/supabase/client";
 import type { Empresa } from "@/types/database";
 import { decode } from "base64-arraybuffer";
+import { supabase } from "../../../../supabase/client";
 // Importación de API Legacy para compatibilidad con Expo SDK 54+
 import * as FileSystem from "expo-file-system/legacy";
 

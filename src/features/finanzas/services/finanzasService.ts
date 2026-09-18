@@ -7,7 +7,7 @@
 // Ya no se consultan vistas (vista_finanzas_diario / vista_productos_rentabilidad /
 // vista_clientes_stats): la agregación se hace con los datos ya traídos.
 
-import { supabase } from "@/services/supabase/client";
+import { supabase } from "../../../../supabase/client";
 import { MESES_SERIE } from "../constantes";
 import { Periodo, RangoFechas } from "../types";
 import { aISO } from "../utils/finanzasFormato";

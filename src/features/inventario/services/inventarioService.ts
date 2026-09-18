@@ -1,21 +1,21 @@
 // src/features/inventario/services/inventarioService.ts
-import { supabase } from "@/services/supabase/client";
 import { decode } from "base64-arraybuffer";
 import * as Crypto from "expo-crypto";
 import { File as ExpoFile } from "expo-file-system"; // <--- Alias para evitar colisión de tipos
+import { supabase } from "../../../../supabase/client";
 import {
-  mapFilamentoRow,
-  mapFilamentoToInsertRow,
-  mapImpresoraRow,
-  mapImpresoraToInsertRow,
-  mapPiezaStockRow,
+    mapFilamentoRow,
+    mapFilamentoToInsertRow,
+    mapImpresoraRow,
+    mapImpresoraToInsertRow,
+    mapPiezaStockRow,
 } from "../mappers/inventarioMapper";
 import type {
-  Filamento,
-  Impresora,
-  NuevaImpresora,
-  NuevoFilamento,
-  PiezaStock,
+    Filamento,
+    Impresora,
+    NuevaImpresora,
+    NuevoFilamento,
+    PiezaStock,
 } from "../types";
 
 export type ContextoUsuario = {

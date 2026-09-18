@@ -1,16 +1,16 @@
 // @/features/clientes/services/clienteService.ts
-import { supabase } from "@/services/supabase/client";
+import { supabase } from "../../../../supabase/client";
 import {
-  mapClienteToDbInsert,
-  mapDbToCliente,
-  mapDbToClienteResumen,
-  type ClienteDbRow,
+    mapClienteToDbInsert,
+    mapDbToCliente,
+    mapDbToClienteResumen,
+    type ClienteDbRow,
 } from "../mappers/clienteMapper";
 import type {
-  Cliente,
-  ClienteInsertInput,
-  ClienteResumen,
-  ClienteUpdateInput,
+    Cliente,
+    ClienteInsertInput,
+    ClienteResumen,
+    ClienteUpdateInput,
 } from "../types";
 
 const TABLE = "clientes";

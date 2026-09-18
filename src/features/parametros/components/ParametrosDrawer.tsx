@@ -22,13 +22,13 @@ import {
   Text,
   View,
 } from "react-native";
-import { DepreciacionSection } from "./parametros/DepreciacionSection";
-import { DrawerSection } from "./parametros/DrawerSection";
-import { EnvioSection } from "./parametros/EnvioSection";
-import { ManoObraSection } from "./parametros/ManoObraSection";
-import { PdfSection } from "./parametros/PdfSection";
-import { RespaldoSection } from "./parametros/RespaldoSection";
-import { TarifasSection } from "./parametros/TarifasSection";
+import { DepreciacionSection } from "./DepreciacionSection";
+import { DrawerSection } from "./DrawerSection";
+import { EnvioSection } from "./EnvioSection";
+import { ManoObraSection } from "./ManoObraSection";
+import { PdfSection } from "./PdfSection";
+import { RespaldoSection } from "./RespaldoSection";
+import { TarifasSection } from "./TarifasSection";
 
 export interface ParametrosDrawerProps {
   visible: boolean;
@@ -110,7 +110,7 @@ export function ParametrosDrawer({
       id: item.id || String(Math.random()),
       nombre: item.modelo || item.nombre || "Impresora 3D",
       costo: Number(item.costo ?? item.costo_compra ?? 0),
-      horasImpresas: Number(item.horasImpresas ?? item.horas_impresas ?? 0),
+      horasImpresas: Number(item.horasImpresas ?? item.horas_uso_total ?? 0),
       vidaUtilHoras: Number(item.vidaUtilHoras ?? item.vida_util_horas ?? 3000),
       potenciaWatts: Number(item.potenciaWatts ?? item.potencia_watts ?? 150),
       costoMantenimientoHora: Number(

@@ -1,13 +1,13 @@
 // src/features/materiales/services/materialesService.ts
-import { supabase } from "@/services/supabase/client";
+import { supabase } from "../../../../supabase/client";
 import type {
-  ConfiguracionEmpresa,
-  Filamento,
-  FilamentoInput,
-  Impresora,
-  ImpresoraInput,
-  Material,
-  ReglaMargenGanancia,
+    ConfiguracionEmpresa,
+    Filamento,
+    FilamentoInput,
+    Impresora,
+    ImpresoraInput,
+    Material,
+    ReglaMargenGanancia,
 } from "../types";
 
 /* ============================================================================

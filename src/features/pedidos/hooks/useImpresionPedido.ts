@@ -84,15 +84,11 @@ export function useImpresionPedido(
           // el pedido recargado.
           setOverrideImprimiendo(false);
           await onCambio();
-          Alert.alert(
-            "¡Impresión completada!",
-            "El pedido pasó a 'Listo para entrega'."
-          );
         } catch (e: any) {
           finalizadoRef.current = false;
           Alert.alert(
             "Error",
-            e.message || "No se pudo finalizar la impresión."
+            e.message || "No se pudo finalizar la impresión.",
           );
         }
       }
@@ -140,11 +136,7 @@ export function useImpresionPedido(
           onPress: async () => {
             try {
               setCargando(true);
-              await fallarImpresionPedido(
-                pedido.id,
-                gramosReales,
-                horasReales
-              );
+              await fallarImpresionPedido(pedido.id, gramosReales, horasReales);
               // Cambiamos el botón y detenemos la barra de progreso de
               // inmediato, sin esperar a que el pedido recargado llegue
               // por props.
@@ -152,19 +144,19 @@ export function useImpresionPedido(
               await onCambio();
               Alert.alert(
                 "Impresión detenida",
-                "Se registró el fallo y se descontó el material consumido hasta el momento."
+                "Se registró el fallo y se descontó el material consumido hasta el momento.",
               );
             } catch (e: any) {
               Alert.alert(
                 "Error",
-                e.message || "No se pudo registrar el fallo."
+                e.message || "No se pudo registrar el fallo.",
               );
             } finally {
               setCargando(false);
             }
           },
         },
-      ]
+      ],
     );
   }, [
     pedido,

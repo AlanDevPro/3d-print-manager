@@ -1,4 +1,5 @@
 // src/components/ui/ParametroCampo.tsx
+import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { colors, radii, spacing } from "../../constants/theme";
@@ -9,6 +10,7 @@ interface ParametroCampoNumeroProps {
   onChange: (value: number) => void;
   sufijo?: string;
   keyboardType?: "numeric" | "decimal-pad";
+  icon?: keyof typeof Ionicons.glyphMap;
 }
 
 export function ParametroCampoNumero({
@@ -17,10 +19,16 @@ export function ParametroCampoNumero({
   onChange,
   sufijo,
   keyboardType = "decimal-pad",
+  icon,
 }: ParametroCampoNumeroProps) {
   return (
     <View style={styles.fila}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? (
+        <View style={styles.labelContainer}>
+          {icon && <Ionicons name={icon} size={14} color={colors.primary} />}
+          <Text style={styles.label}>{label}</Text>
+        </View>
+      ) : null}
       <View style={styles.inputWrap}>
         <TextInput
           style={styles.input}
@@ -44,6 +52,7 @@ interface ParametroCampoTextoProps {
   onChange: (value: string) => void;
   placeholder?: string;
   multiline?: boolean;
+  icon?: keyof typeof Ionicons.glyphMap;
 }
 
 export function ParametroCampoTexto({
@@ -52,10 +61,16 @@ export function ParametroCampoTexto({
   onChange,
   placeholder,
   multiline,
+  icon,
 }: ParametroCampoTextoProps) {
   return (
     <View style={styles.fila}>
-      <Text style={styles.label}>{label}</Text>
+      {label ? (
+        <View style={styles.labelContainer}>
+          {icon && <Ionicons name={icon} size={14} color={colors.primary} />}
+          <Text style={styles.label}>{label}</Text>
+        </View>
+      ) : null}
       <TextInput
         style={[
           styles.input,
@@ -76,16 +91,21 @@ interface ParametroCampoSwitchProps {
   label: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  icon?: keyof typeof Ionicons.glyphMap;
 }
 
 export function ParametroCampoSwitch({
   label,
   value,
   onChange,
+  icon,
 }: ParametroCampoSwitchProps) {
   return (
     <View style={[styles.fila, styles.filaSwitch]}>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.labelContainer}>
+        {icon && <Ionicons name={icon} size={14} color={colors.primary} />}
+        <Text style={styles.label}>{label}</Text>
+      </View>
       <Switch
         value={value}
         onValueChange={onChange}
@@ -105,9 +125,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  labelContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   label: {
     color: colors.textMuted,
     fontSize: 12,
+    fontWeight: "600",
   },
   inputWrap: {
     flexDirection: "row",

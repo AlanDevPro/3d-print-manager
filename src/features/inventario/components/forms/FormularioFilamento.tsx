@@ -18,6 +18,13 @@ import {
 } from "react-native";
 
 type MaterialFilamentoUI = "PLA" | "PETG" | "ABS" | "TPU" | "Resina";
+type AcabadoFilamento =
+  | "Standard"
+  | "Silk"
+  | "Matte"
+  | "Transparente"
+  | "Glitter"
+  | "Mármol";
 
 const MATERIALES: MaterialFilamentoUI[] = [
   "PLA",
@@ -27,34 +34,28 @@ const MATERIALES: MaterialFilamentoUI[] = [
   "Resina",
 ];
 
-const COLOR_NAMED_MAP: Record<string, string> = {
-  "neon green": "#39FF14",
-  "verde neon": "#39FF14",
-  "verde neón": "#39FF14",
-  "silk gold": "#D4AF37",
-  "oro silk": "#D4AF37",
-  dorado: "#FFD700",
-  copper: "#B87333",
-  cobre: "#B87333",
-  silver: "#C0C0C0",
-  plata: "#C0C0C0",
-  black: "#111111",
-  negro: "#111111",
-  white: "#FFFFFF",
-  blanco: "#FFFFFF",
-  red: "#DC2626",
-  rojo: "#DC2626",
-  blue: "#2563EB",
-  azul: "#2563EB",
-  yellow: "#F59E0B",
-  amarillo: "#F59E0B",
-  cyan: "#00FFFF",
-  magenta: "#FF00FF",
-  orange: "#FF6600",
-  naranja: "#FF6600",
-  purple: "#800080",
-  morado: "#800080",
-};
+const ACABADOS: AcabadoFilamento[] = [
+  "Standard",
+  "Silk",
+  "Matte",
+  "Transparente",
+  "Glitter",
+  "Mármol",
+];
+
+// Muestras rápidas (Swatches) inspiradas en filamentos reales del mercado 3D
+const SWATCHES_FILAMENTOS = [
+  { nombre: "Negro Mate", hex: "#111111", acabado: "Matte" },
+  { nombre: "Blanco Puro", hex: "#FFFFFF", acabado: "Standard" },
+  { nombre: "Gris Industrial", hex: "#6B7280", acabado: "Standard" },
+  { nombre: "Silk Gold", hex: "#D4AF37", acabado: "Silk" },
+  { nombre: "Silk Silver", hex: "#C0C0C0", acabado: "Silk" },
+  { nombre: "Rojo Fuego", hex: "#DC2626", acabado: "Standard" },
+  { nombre: "Azul Rey", hex: "#2563EB", acabado: "Standard" },
+  { nombre: "Verde Neón", hex: "#39FF14", acabado: "Standard" },
+  { nombre: "Cobre", hex: "#B87333", acabado: "Silk" },
+  { nombre: "Amarillo Solar", hex: "#F59E0B", acabado: "Standard" },
+];
 
 // ---------------------------------------------------------------------
 // HELPERS DE SANITIZACIÓN EN TIEMPO REAL
@@ -92,7 +93,9 @@ export function FormularioFilamento({
   const [marca, setMarca] = useState("");
   const [tipo, setTipo] = useState<MaterialFilamentoUI>("PLA");
   const [nombreColor, setNombreColor] = useState("");
-  const [colorHex, setColorHex] = useState("");
+  const [colorHex, setColorHex] = useState("#2563EB");
+  const [acabado, setAcabado] = useState<AcabadoFilamento>("Standard");
+
   const [stockGramos, setStockGramos] = useState("");
   const [costoCompra, setCostoCompra] = useState("");
   const [proveedor, setProveedor] = useState("");
@@ -101,34 +104,16 @@ export function FormularioFilamento({
   const [guardando, setGuardando] = useState(false);
   const [intentoGuardar, setIntentoGuardar] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
-
   const [imagenSeleccionada, setImagenSeleccionada] = useState<string | null>(
     null,
   );
 
-  const handleColorInputChange = (texto: string) => {
-    setNombreColor(texto);
-    const busqueda = texto.toLowerCase().trim();
-
-    if (!busqueda) {
-      setColorHex("");
-      return;
-    }
-
-    if (/^#?([0-9A-F]{3}){1,2}$/i.test(busqueda)) {
-      setColorHex(busqueda.startsWith("#") ? busqueda : `#${busqueda}`);
-      return;
-    }
-
-    if (COLOR_NAMED_MAP[busqueda]) {
-      setColorHex(COLOR_NAMED_MAP[busqueda]);
-    } else {
-      setColorHex("");
-    }
-  };
+  // Control del Modal Selector de Color Avanzado
+  const [modalColorVisible, setModalColorVisible] = useState(false);
+  const [hexPersonalizado, setHexPersonalizado] = useState("");
 
   // ---------------------------------------------------------------------
-  // SELECCIÓN DE IMAGEN DESDE GALERÍA (ESTRICTAMENTE SOLO IMÁGENES)
+  // SELECCIÓN DE IMAGEN DESDE GALERÍA
   // ---------------------------------------------------------------------
   const seleccionarImagenGaleria = async () => {
     const permResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -141,7 +126,7 @@ export function FormularioFilamento({
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], // Restringe únicamente a archivos de imagen nativos
+      mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
@@ -160,11 +145,11 @@ export function FormularioFilamento({
     const costoNum = Number(costoCompra);
 
     if (!imagenSeleccionada) {
-      nuevosErrores.imagen = "subir una imagen del filamento";
+      nuevosErrores.imagen = "Subir una imagen del filamento";
     }
     if (!marca.trim()) nuevosErrores.marca = "Escriba el nombre de la marca";
     if (!nombreColor.trim())
-      nuevosErrores.color = "Escriba el nombre del color";
+      nuevosErrores.color = "Escriba o seleccione el color";
 
     if (!stockGramos) {
       nuevosErrores.stock = "Ingrese el stock inicial";
@@ -195,7 +180,8 @@ export function FormularioFilamento({
     setMarca("");
     setTipo("PLA");
     setNombreColor("");
-    setColorHex("");
+    setColorHex("#2563EB");
+    setAcabado("Standard");
     setStockGramos("");
     setCostoCompra("");
     setProveedor("");
@@ -212,11 +198,14 @@ export function FormularioFilamento({
 
     if (!esValido || guardando) return;
 
+    // Combinamos nombre comercial con el acabado para mayor claridad profesional
+    const nombreColorCompleto = `${nombreColor.trim()} (${acabado})`;
+
     const nuevo = {
       marca: marca.trim(),
       tipo,
-      color: nombreColor.trim(),
-      colorHex: colorHex || "#808080",
+      color: nombreColorCompleto,
+      colorHex: colorHex || "#2563EB",
       capacidadRolloGramos: 1000,
       costoCompra: Number(costoCompra),
       stockGramos: Number(stockGramos),
@@ -231,7 +220,6 @@ export function FormularioFilamento({
       await onGuardar(nuevo);
       limpiarYCerrar();
     } catch (e) {
-      // NUEVO: antes el error se perdía silenciosamente
       Alert.alert(
         "Error al guardar",
         e instanceof Error ? e.message : "No se pudo guardar el filamento.",
@@ -262,7 +250,7 @@ export function FormularioFilamento({
               </Text>
             </View>
 
-            {/* SELECCIÓN Y PREVISUALIZACIÓN DE IMAGEN (OBLIGATORIA) */}
+            {/* SELECCIÓN Y PREVISUALIZACIÓN DE IMAGEN */}
             <Campo
               theme={theme}
               label="Imagen del filamento (Obligatorio)"
@@ -316,7 +304,7 @@ export function FormularioFilamento({
                         },
                       ]}
                     >
-                      Subir formato de imagen (JPG, PNG)
+                      Subir foto del rollo (JPG, PNG)
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -347,13 +335,13 @@ export function FormularioFilamento({
                   if (errores.marca)
                     setErrores((prev) => ({ ...prev, marca: "" }));
                 }}
-                placeholder="Ej. Polymaker, eSun..."
+                placeholder="Ej. Polymaker, eSun, Prusament..."
                 placeholderTextColor={theme.textSecondary}
               />
             </Campo>
 
             {/* MATERIAL */}
-            <Campo theme={theme} label="Material" icon="cube-outline">
+            <Campo theme={theme} label="Material Base" icon="cube-outline">
               <View style={styles.chipsRow}>
                 {MATERIALES.map((m) => (
                   <Chip
@@ -367,75 +355,76 @@ export function FormularioFilamento({
               </View>
             </Campo>
 
-            {/* COLOR */}
+            {/* COLOR Y ACABADO (ESTRATEGIA PROFESIONAL 3D) */}
             <Campo
               theme={theme}
-              label="Color"
+              label="Color Comercial y Tono Visual"
               icon="color-palette-outline"
               error={intentoGuardar ? errores.color : ""}
             >
-              <View style={styles.colorInlineRow}>
-                <TextInput
-                  style={[
-                    styles.input,
-                    styles.colorNameInput,
-                    {
-                      color: theme.textPrimary,
-                      borderColor:
-                        intentoGuardar && errores.color
-                          ? theme.danger || "#EF4444"
-                          : theme.bgSecondary,
-                    },
-                  ]}
-                  value={nombreColor}
-                  onChangeText={(v) => {
-                    handleColorInputChange(v);
-                    if (errores.color)
-                      setErrores((prev) => ({ ...prev, color: "" }));
-                  }}
-                  placeholder="Ej. Blue, Silk Gold, #2563EB"
-                  placeholderTextColor={theme.textSecondary}
-                />
-
-                <View
-                  style={[
-                    styles.colorPreviewBox,
-                    {
-                      backgroundColor: colorHex || "transparent",
-                      borderColor: colorHex
-                        ? "rgba(0,0,0,0.15)"
+              <TouchableOpacity
+                style={[
+                  styles.selectorColorBtn,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor:
+                      intentoGuardar && errores.color
+                        ? theme.danger || "#EF4444"
                         : theme.bgSecondary,
-                    },
-                  ]}
-                >
-                  {!colorHex && (
-                    <Ionicons
-                      name="color-filter-outline"
-                      size={18}
-                      color={theme.textSecondary}
-                    />
-                  )}
-                </View>
-
+                  },
+                ]}
+                onPress={() => setModalColorVisible(true)}
+              >
                 <View
                   style={[
-                    styles.hexReadOnlyBadge,
-                    {
-                      borderColor: theme.bgSecondary,
-                      backgroundColor: theme.bgSecondary || "#F1F5F9",
-                    },
+                    styles.colorPreviewCirculo,
+                    { backgroundColor: colorHex },
                   ]}
-                >
+                />
+                <View style={{ flex: 1 }}>
                   <Text
                     style={[
-                      styles.hexReadOnlyText,
+                      styles.textoBtnColorPrincipal,
+                      { color: theme.textPrimary },
+                    ]}
+                  >
+                    {nombreColor
+                      ? nombreColor
+                      : "Seleccionar color y muestra..."}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.textoBtnColorSecundario,
                       { color: theme.textSecondary },
                     ]}
-                    numberOfLines={1}
                   >
-                    {colorHex || "---"}
+                    Acabado: {acabado} • HEX: {colorHex}
                   </Text>
                 </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+            </Campo>
+
+            {/* ACABADO / TEXTURA DEL FILAMENTO */}
+            <Campo
+              theme={theme}
+              label="Acabado del Filamento"
+              icon="sparkles-outline"
+            >
+              <View style={styles.chipsRow}>
+                {ACABADOS.map((a) => (
+                  <Chip
+                    key={a}
+                    label={a}
+                    activo={acabado === a}
+                    theme={theme}
+                    onPress={() => setAcabado(a)}
+                  />
+                ))}
               </View>
             </Campo>
 
@@ -556,6 +545,108 @@ export function FormularioFilamento({
           </ScrollView>
         </Pressable>
       </Pressable>
+
+      {/* MODAL INTERACTIVO DE SELECCIÓN DE COLOR & SWATCHES */}
+      <Modal
+        visible={modalColorVisible}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setModalColorVisible(false)}
+      >
+        <View style={styles.modalColorOverlay}>
+          <View
+            style={[
+              styles.modalColorContent,
+              { backgroundColor: theme.bgPrimary },
+            ]}
+          >
+            <View style={styles.headerRowModal}>
+              <Text style={[styles.tituloModal, { color: theme.textPrimary }]}>
+                Seleccionar Color 3D
+              </Text>
+              <TouchableOpacity onPress={() => setModalColorVisible(false)}>
+                <Ionicons name="close" size={22} color={theme.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text
+              style={[styles.subLabelModal, { color: theme.textSecondary }]}
+            >
+              Muestras rápidas comerciales:
+            </Text>
+            <View style={styles.swatchesGrid}>
+              {SWATCHES_FILAMENTOS.map((swatch, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={[
+                    styles.swatchItem,
+                    { backgroundColor: swatch.hex },
+                    colorHex === swatch.hex && styles.swatchActivo,
+                  ]}
+                  onPress={() => {
+                    setNombreColor(swatch.nombre);
+                    setColorHex(swatch.hex);
+                    setAcabado(swatch.acabado as AcabadoFilamento);
+                    setModalColorVisible(false);
+                  }}
+                />
+              ))}
+            </View>
+
+            <Text
+              style={[
+                styles.subLabelModal,
+                { color: theme.textSecondary, marginTop: 16 },
+              ]}
+            >
+              O personaliza el nombre y código HEX:
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: theme.textPrimary,
+                  borderColor: theme.bgSecondary,
+                  marginBottom: 10,
+                },
+              ]}
+              placeholder="Nombre comercial (Ej. Galaxy Blue)"
+              placeholderTextColor={theme.textSecondary}
+              value={nombreColor}
+              onChangeText={setNombreColor}
+            />
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  color: theme.textPrimary,
+                  borderColor: theme.bgSecondary,
+                  marginBottom: 16,
+                },
+              ]}
+              placeholder="Código HEX (Ej. #3B82F6)"
+              placeholderTextColor={theme.textSecondary}
+              value={hexPersonalizado}
+              onChangeText={(v) => {
+                setHexPersonalizado(v);
+                if (/^#?([0-9A-F]{3}){1,2}$/i.test(v)) {
+                  setColorHex(v.startsWith("#") ? v : `#${v}`);
+                }
+              }}
+            />
+
+            <TouchableOpacity
+              style={[
+                styles.guardarBtn,
+                { backgroundColor: theme.primary, marginTop: 0 },
+              ]}
+              onPress={() => setModalColorVisible(false)}
+            >
+              <Text style={styles.guardarBtnText}>Confirmar Color</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }
@@ -723,35 +814,29 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
   },
 
-  colorInlineRow: {
+  selectorColorBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-  },
-  colorNameInput: {
-    flex: 1,
-  },
-  colorPreviewBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
     borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hexReadOnlyBadge: {
-    width: 75,
-    height: 38,
     borderRadius: 10,
-    borderWidth: 1.5,
-    justifyContent: "center",
-    alignItems: "center",
-    opacity: 0.85,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
   },
-  hexReadOnlyText: {
+  colorPreviewCirculo: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.15)",
+  },
+  textoBtnColorPrincipal: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  textoBtnColorSecundario: {
     fontSize: 11.5,
-    fontWeight: "800",
-    letterSpacing: 0.5,
+    fontWeight: "500",
   },
 
   seccionImagenes: {
@@ -834,5 +919,54 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 11,
     fontWeight: "600",
+  },
+
+  // Modal Color Styles
+  modalColorOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalColorContent: {
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  headerRowModal: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  tituloModal: {
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  subLabelModal: {
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 8,
+    textTransform: "uppercase",
+  },
+  swatchesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  swatchItem: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: "rgba(0,0,0,0.1)",
+  },
+  swatchActivo: {
+    borderWidth: 3,
+    borderColor: "#3B82F6",
   },
 });

@@ -1,6 +1,6 @@
 // src/features/auth/hooks/useAuth.ts
 import { AuthContext } from "@/context/AuthContext";
-import { registrarPushToken } from "@/features/pedidos/services/pushNotificationsService";
+import { registrarPushToken } from "@/services/notifications/pushNotificationsService";
 import { useContext } from "react";
 
 export const useAuth = () => {

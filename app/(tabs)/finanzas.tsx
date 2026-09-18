@@ -1,5 +1,5 @@
 // app/(tabs)/finanzas.tsx
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,

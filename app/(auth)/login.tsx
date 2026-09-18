@@ -1,3 +1,4 @@
+//app/(auth)/login.tsx
 import {
   loginWithGoogle,
   signInWithEmail,
@@ -77,7 +78,7 @@ function validate(
     email: string;
     password: string;
     confirmPassword: string;
-  }
+  },
 ): FormErrors {
   const errors: FormErrors = {};
 
@@ -231,7 +232,7 @@ function FloatingPiece({
           easing: bounce ? Easing.bounce : Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-      ])
+      ]),
     );
 
     const loops: Animated.CompositeAnimation[] = [floatLoop];
@@ -244,7 +245,7 @@ function FloatingPiece({
           duration: rotateDuration,
           easing: Easing.linear,
           useNativeDriver: true,
-        })
+        }),
       );
       loops.push(rotateLoop);
     }
@@ -265,7 +266,7 @@ function FloatingPiece({
             easing: Easing.out(Easing.quad),
             useNativeDriver: true,
           }),
-        ])
+        ]),
       );
       loops.push(scaleLoop);
     }
@@ -372,7 +373,7 @@ function PrintedCard({
               easing: Easing.inOut(Easing.quad),
               useNativeDriver: true,
             }),
-          ])
+          ]),
         ).start();
       });
     }
@@ -399,7 +400,9 @@ function PrintedCard({
       </View>
 
       {measuredHeight > 0 && (
-        <Animated.View style={{ height: animatedHeight, overflow: "hidden", width: "100%" }}>
+        <Animated.View
+          style={{ height: animatedHeight, overflow: "hidden", width: "100%" }}
+        >
           <View style={styles.card}>
             <LayerLinesOverlay height={measuredHeight} />
             {children}
@@ -429,10 +432,22 @@ function PrintedCard({
         />
       )}
 
-      <View style={[styles.calibrationMark, styles.calibrationTopLeft]} pointerEvents="none" />
-      <View style={[styles.calibrationMark, styles.calibrationTopRight]} pointerEvents="none" />
-      <View style={[styles.calibrationMark, styles.calibrationBottomLeft]} pointerEvents="none" />
-      <View style={[styles.calibrationMark, styles.calibrationBottomRight]} pointerEvents="none" />
+      <View
+        style={[styles.calibrationMark, styles.calibrationTopLeft]}
+        pointerEvents="none"
+      />
+      <View
+        style={[styles.calibrationMark, styles.calibrationTopRight]}
+        pointerEvents="none"
+      />
+      <View
+        style={[styles.calibrationMark, styles.calibrationBottomLeft]}
+        pointerEvents="none"
+      />
+      <View
+        style={[styles.calibrationMark, styles.calibrationBottomRight]}
+        pointerEvents="none"
+      />
     </View>
   );
 }
@@ -505,14 +520,82 @@ export default function AuthScreen() {
   };
 
   return (
-    <LinearGradient colors={["#0B132B", "#1C2541", "#0B132B"]} style={styles.screen}>
-      <FloatingPiece icon="cube-outline" size={36} color="#00F2FE" startX={20} startY={80} duration={2600} delay={0} spin="slow" />
-      <FloatingPiece icon="prism-outline" size={28} color="#38BDF8" startX={290} startY={120} duration={3200} delay={300} spin="slow" />
-      <FloatingPiece icon="diamond-outline" size={24} color="#FBBF24" startX={30} startY={450} duration={2400} delay={200} spin="fast" />
-      <FloatingPiece icon="ellipse-outline" size={22} color="#F472B6" startX={320} startY={520} duration={1500} delay={100} spin="none" bounce />
-      <FloatingPiece icon="disc-outline" size={18} color="#A78BFA" startX={60} startY={210} duration={1300} delay={450} spin="none" bounce />
-      <FloatingPiece icon="hardware-chip-outline" size={26} color="#10B981" startX={270} startY={60} duration={3600} delay={150} spin="slow" />
-      <FloatingPiece icon="cube" size={20} color="#38BDF8" startX={330} startY={360} duration={2200} delay={350} spin="slow" />
+    <LinearGradient
+      colors={["#0B132B", "#1C2541", "#0B132B"]}
+      style={styles.screen}
+    >
+      <FloatingPiece
+        icon="cube-outline"
+        size={36}
+        color="#00F2FE"
+        startX={20}
+        startY={80}
+        duration={2600}
+        delay={0}
+        spin="slow"
+      />
+      <FloatingPiece
+        icon="prism-outline"
+        size={28}
+        color="#38BDF8"
+        startX={290}
+        startY={120}
+        duration={3200}
+        delay={300}
+        spin="slow"
+      />
+      <FloatingPiece
+        icon="diamond-outline"
+        size={24}
+        color="#FBBF24"
+        startX={30}
+        startY={450}
+        duration={2400}
+        delay={200}
+        spin="fast"
+      />
+      <FloatingPiece
+        icon="ellipse-outline"
+        size={22}
+        color="#F472B6"
+        startX={320}
+        startY={520}
+        duration={1500}
+        delay={100}
+        spin="none"
+        bounce
+      />
+      <FloatingPiece
+        icon="disc-outline"
+        size={18}
+        color="#A78BFA"
+        startX={60}
+        startY={210}
+        duration={1300}
+        delay={450}
+        spin="none"
+        bounce
+      />
+      <FloatingPiece
+        icon="hardware-chip-outline"
+        size={26}
+        color="#10B981"
+        startX={270}
+        startY={60}
+        duration={3600}
+        delay={150}
+        spin="slow"
+      />
+      <FloatingPiece
+        icon="cube"
+        size={20}
+        color="#38BDF8"
+        startX={330}
+        startY={360}
+        duration={2200}
+        delay={350}
+        spin="slow"
+      />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -525,7 +608,12 @@ export default function AuthScreen() {
         >
           <PrintedCard isRegister={isRegister}>
             <View style={styles.headerRow}>
-              <Ionicons name="cube" size={26} color={PRINT_ACCENT} style={{ marginRight: 8 }} />
+              <Ionicons
+                name="cube"
+                size={26}
+                color={PRINT_ACCENT}
+                style={{ marginRight: 8 }}
+              />
               <Text style={styles.title}>Cotizador 3D</Text>
             </View>
             <Text style={styles.subtitle}>
@@ -586,8 +674,12 @@ export default function AuthScreen() {
                   onChangeText={setConfirmPassword}
                   error={errors.confirmPassword}
                   secureTextEntry={!showConfirmPassword}
-                  rightIcon={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
-                  onRightIconPress={() => setShowConfirmPassword((prev) => !prev)}
+                  rightIcon={
+                    showConfirmPassword ? "eye-off-outline" : "eye-outline"
+                  }
+                  onRightIconPress={() =>
+                    setShowConfirmPassword((prev) => !prev)
+                  }
                 />
               )}
 
@@ -604,13 +696,18 @@ export default function AuthScreen() {
                   end={{ x: 1, y: 0 }}
                   style={styles.primaryButtonGradient}
                 >
-                  <Ionicons name="hardware-chip-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Ionicons
+                    name="hardware-chip-outline"
+                    size={18}
+                    color="#FFFFFF"
+                    style={{ marginRight: 8 }}
+                  />
                   <Text style={styles.primaryButtonText}>
                     {loading
                       ? "Procesando..."
                       : isRegister
-                      ? "Registrarse"
-                      : "Iniciar Sesión"}
+                        ? "Registrarse"
+                        : "Iniciar Sesión"}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -638,7 +735,9 @@ export default function AuthScreen() {
                 <View style={styles.googleIconContainer}>
                   <GoogleColorIcon size={18} />
                 </View>
-                <Text style={styles.primaryButtonText}>Continuar con Google</Text>
+                <Text style={styles.primaryButtonText}>
+                  Continuar con Google
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -647,9 +746,7 @@ export default function AuthScreen() {
               onPress={() => resetErrorsOnToggle(!isRegister)}
             >
               <Text style={styles.switchText}>
-                {isRegister
-                  ? "¿Ya tienes cuenta? "
-                  : "¿No tienes cuenta? "}
+                {isRegister ? "¿Ya tienes cuenta? " : "¿No tienes cuenta? "}
                 <Text style={styles.switchTextHighlight}>
                   {isRegister ? "Inicia sesión" : "Regístrate aquí"}
                 </Text>

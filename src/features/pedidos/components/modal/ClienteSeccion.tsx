@@ -1,7 +1,6 @@
-// src/features/pedidos/components/modal/ClienteSeccion.tsx
-import React from "react";
-import { StyleSheet, View } from "react-native";
 import * as Linking from "expo-linking";
+import React from "react";
+import { Alert, StyleSheet, View } from "react-native";
 import { Pedido } from "../../types";
 import { AccionBoton } from "./AccionBoton";
 import { FilaDetalle } from "./FilaDetalle";
@@ -10,7 +9,7 @@ import { SeccionModal } from "./SeccionModal";
 interface ClienteSeccionProps {
   theme: any;
   pedido: Pedido;
-  ubicacionLocalUrl: string | null; // viene de empresas.ubicacion_url
+  ubicacionLocalUrl: string | null; // Viene de empresas.ubicacion_url
   onLlamar: () => void;
   onWhatsapp: () => void;
 }
@@ -22,22 +21,43 @@ export function ClienteSeccion({
   onLlamar,
   onWhatsapp,
 }: ClienteSeccionProps) {
-  const esRecoger =
-    pedido.envio.tipo === "recoger" 
+  const esRecoger = pedido.envio.tipo === "recoger";
+
+  // Acceso directo y seguro gracias a que tu tipo `Pedido` ya lo define correctamente
+  const ubicacionEnvioUrl = pedido.envio.ubicacionUrl;
 
   const handleTercerBoton = () => {
+    if (!pedido.cliente.telefono) {
+      Alert.alert(
+        "Aviso",
+        "El cliente no cuenta con un número de teléfono registrado.",
+      );
+      return;
+    }
+    const numero = pedido.cliente.telefono.replace(/[^0-9]/g, "");
+
     if (esRecoger) {
-      if (!ubicacionLocalUrl || !pedido.cliente.telefono) return;
-      const numero = pedido.cliente.telefono.replace(/[^0-9]/g, "");
-      const mensaje = `Hola ${pedido.cliente.nombre}, aquí tienes la ubicación de nuestro local: ${ubicacionLocalUrl}`;
+      // 1. Recoger en local: enviar la ubicación del local al cliente
+      if (!ubicacionLocalUrl) {
+        Alert.alert(
+          "Aviso",
+          "La empresa no tiene configurada una ubicación de local.",
+        );
+        return;
+      }
+      const mensaje = `Hola ${pedido.cliente.nombre}, aquí tienes la ubicación de nuestro local para recoger tu pedido: ${ubicacionLocalUrl}`;
       Linking.openURL(
-        `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`
+        `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`,
       );
     } else {
-      if (!pedido.cliente.direccion) return;
-      const query = encodeURIComponent(pedido.cliente.direccion);
+      // 2. Envío a domicilio: abrir WhatsApp con la ubicación de entrega exacta o dirección
+      const direccionTexto = pedido.cliente.direccion || "Dirección registrada";
+      const destinoEntrega = ubicacionEnvioUrl || direccionTexto;
+
+      const mensaje = `Hola ${pedido.cliente.nombre}, te escribo para coordinar la entrega de tu pedido en la siguiente ubicación/dirección: ${destinoEntrega}`;
+
       Linking.openURL(
-        `https://www.google.com/maps/search/?api=1&query=${query}`
+        `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`,
       );
     }
   };
@@ -59,9 +79,10 @@ export function ClienteSeccion({
       <FilaDetalle
         theme={theme}
         label="Dirección"
-        valor={pedido.cliente.direccion}
+        valor={pedido.envio.envioDireccion}
         icono="location-outline"
       />
+
       {!!pedido.cliente.notas && (
         <FilaDetalle
           theme={theme}
@@ -70,6 +91,7 @@ export function ClienteSeccion({
           icono="document-text-outline"
         />
       )}
+
       <View style={styles.accionesRow}>
         <AccionBoton
           theme={theme}
@@ -87,8 +109,8 @@ export function ClienteSeccion({
         />
         <AccionBoton
           theme={theme}
-          icono={esRecoger ? "storefront-outline" : "navigate-outline"}
-          label={esRecoger ? "Ubicación local" : "Ver ruta cliente"}
+          icono={esRecoger ? "storefront-outline" : "logo-whatsapp"}
+          label={esRecoger ? "Ubicación local" : "Coordinar entrega"}
           color="#F59E0B"
           onPress={handleTercerBoton}
         />

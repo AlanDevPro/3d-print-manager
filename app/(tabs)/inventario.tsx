@@ -16,7 +16,7 @@ import type {
   SubPestanaInventario,
 } from "@/features/inventario/types";
 import { useTheme } from "@/hooks/useTheme";
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
