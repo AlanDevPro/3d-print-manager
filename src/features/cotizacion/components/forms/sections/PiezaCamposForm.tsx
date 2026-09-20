@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import React, { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LabeledField } from "@/components/ui/LabeledField";
-import type { PiezaFormState } from "@/features/cotizacion/types/formTypes";
+import type { PiezaFormState } from "@/features/cotizacion/types";
 import { useTheme } from "@/hooks/useTheme";
 import { sanitizeDecimal, sanitizeInteger } from "@/utils/formSanitizers";
+
+import { PiezaAccesorioSection } from "./PiezaAccesorioSection";
 
 interface PiezaCamposFormProps {
   pieza: PiezaFormState;
@@ -168,6 +170,9 @@ export function PiezaCamposForm({
       {pieza.foto_pieza ? (
         <Image source={{ uri: pieza.foto_pieza }} style={styles.preview} />
       ) : null}
+
+      {/* 🔩 Accesorio opcional de la pieza — debajo de la foto, oculto por defecto */}
+      <PiezaAccesorioSection pieza={pieza} onUpdateField={onUpdateField} />
     </View>
   );
 }

@@ -20,6 +20,13 @@ export interface PiezaFormState {
   tiempo_impresion_horas: string;
   tiempo_impresion_minutos: string;
   foto_pieza: string;
+  // 🔩 Accesorio opcional de esta pieza (tornillos, insertos, imanes, etc.)
+  // "tiene_accesorio" se maneja como string ("true" | "false") para ser
+  // compatible con el resto de campos del formulario (todos string).
+  tiene_accesorio: string;
+  accesorio_nombre: string;
+  accesorio_costo_unitario: string;
+  accesorio_descripcion: string;
 }
 
 export interface CotizarFormState {
@@ -51,6 +58,11 @@ export interface PiezaCotizacionInput {
   peso_gramos: number;
   tiempo_impresion_horas: number;
   tiempo_impresion_minutos?: number;
+  // 🔩 Accesorio opcional de esta pieza (costo aparte, no se le aplica utilidad).
+  tiene_accesorio?: boolean;
+  accesorio_nombre?: string;
+  accesorio_costo_unitario?: number;
+  accesorio_descripcion?: string;
 }
 
 export interface CotizacionMultiItemInput {
@@ -98,6 +110,8 @@ export interface DetalleDesgloseCotizacion {
   costo_mantenimiento?: number;
   costo_mano_obra?: number;
   costo_fallos?: number;
+  /** Suma de todos los costo_accesorio_total de todas las piezas del proyecto */
+  costo_accesorios?: number;
   costo_operativo_fijo?: number;
   subtotal_costo_base?: number;
   subtotal_costo_directo?: number;
@@ -140,6 +154,13 @@ export interface DesglosePiezaResultado {
   precio_personalizacion_pieza: number;
   precio_total_pieza: number;
   precio_unitario_pieza: number;
+
+  // 🔩 Accesorio propio de esta pieza (costo aparte, no prorrateado con otras piezas).
+  tiene_accesorio: boolean;
+  accesorio_nombre?: string;
+  accesorio_descripcion?: string;
+  costo_accesorio_unit: number;
+  costo_accesorio_total: number;
 }
 
 export interface ResultadoCotizacion {
@@ -162,6 +183,8 @@ export interface ResultadoCotizacion {
   precio_personalizacion?: number;
   precio_minorista?: number;
   precio_mayorista?: number;
+  /** Suma de costo_accesorio_total de todas las piezas (costo aparte, sin utilidad) */
+  costo_adicional_accesorios?: number;
   /** NUEVO: desglose individual de cada pieza cotizada */
   piezas: DesglosePiezaResultado[];
 }

@@ -2,22 +2,22 @@
 //
 // Pareto 80/20 de productos. La data viene de `useRankingProductos`, que
 // agrupa `ingresos` por `producto_id` contra `catalogo_productos`.
-
 import { useTheme } from "@/hooks/useTheme";
+import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, {
-  Circle,
-  G,
-  Line,
-  Polyline,
-  Rect,
-  Text as SvgText,
+    Circle,
+    G,
+    Line,
+    Polyline,
+    Rect,
+    Text as SvgText,
 } from "react-native-svg";
 import { ParetoUI } from "../../types";
 import { abreviarNombre } from "../../utils/finanzasCalculos";
 import {
-  formatearCompacto,
-  formatearMoneda,
+    formatearCompacto,
+    formatearMoneda,
 } from "../../utils/finanzasFormato";
 import { coloresFinanzas } from "../../utils/finanzasTema";
 import { estilosLeyenda, LeyendaItem, TarjetaGrafico } from "./TarjetaGrafico";

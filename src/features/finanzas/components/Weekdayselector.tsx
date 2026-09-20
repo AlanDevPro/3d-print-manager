@@ -1,3 +1,4 @@
+import React from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { DiaSemanaInfo } from "../utils/fechasSemana";
 

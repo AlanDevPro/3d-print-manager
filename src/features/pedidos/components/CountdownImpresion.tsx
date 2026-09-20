@@ -1,7 +1,12 @@
+import React from "react";
 import { Text, View } from "react-native";
 import { useCountdownPedido } from "../hooks/useCountdownPedido";
 
-export function CountdownImpresion({ fechaEstimadaListo }: { fechaEstimadaListo: string | null }) {
+export function CountdownImpresion({
+  fechaEstimadaListo,
+}: {
+  fechaEstimadaListo: string | null;
+}) {
   const { texto, finalizado } = useCountdownPedido(fechaEstimadaListo);
   if (!texto) return null;
 

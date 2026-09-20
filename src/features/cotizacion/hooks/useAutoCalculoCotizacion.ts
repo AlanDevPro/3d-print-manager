@@ -21,7 +21,9 @@ interface UseAutoCalculoCotizacionParams {
  *  - Calcula una sola vez por combinación de datos (firma), incluso si `calcular`
  *    falla, para no entrar en un bucle de reintentos cada 350 ms.
  *  - La firma incluye TODOS los campos que en useCotizacion invalidan el
- *    resultado (setResultado(null)), incluida la foto de cada pieza.
+ *    resultado (setResultado(null)), incluida la foto de cada pieza y sus
+ *    datos de accesorio (para que el precio se recalcule en tiempo real al
+ *    activar/editar el accesorio de una pieza).
  */
 export function useAutoCalculoCotizacion({
   habilitado,
@@ -49,6 +51,10 @@ export function useAutoCalculoCotizacion({
       tiempo_impresion_horas: p.tiempo_impresion_horas,
       tiempo_impresion_minutos: p.tiempo_impresion_minutos,
       foto_pieza: p.foto_pieza,
+      tiene_accesorio: p.tiene_accesorio,
+      accesorio_nombre: p.accesorio_nombre,
+      accesorio_costo_unitario: p.accesorio_costo_unitario,
+      accesorio_descripcion: p.accesorio_descripcion,
     })),
   });
 

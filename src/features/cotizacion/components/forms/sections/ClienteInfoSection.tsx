@@ -1,6 +1,6 @@
 // src/features/cotizacion/components/forms/sections/ClienteInfoSection.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { LabeledField } from "@/components/ui/LabeledField";

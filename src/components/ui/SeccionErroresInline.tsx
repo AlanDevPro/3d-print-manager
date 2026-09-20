@@ -1,12 +1,12 @@
 // src/components/ui/SeccionErroresInline.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-    LayoutAnimation,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  LayoutAnimation,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 import { ListaErrores } from "@/components/ui/ListaErrores";

@@ -1,6 +1,6 @@
 // src/features/cotizacion/components/forms/sections/MaterialSelector.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
@@ -9,8 +9,8 @@ import { SeccionErroresInline } from "@/components/ui/SeccionErroresInline";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import type { MaterialItem } from "@/features/cotizacion/types/formTypes";
 import {
-  obtenerStockGramos,
-  type ErrorCampo,
+    obtenerStockGramos,
+    type ErrorCampo,
 } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";
 import { useTheme } from "@/hooks/useTheme";
 

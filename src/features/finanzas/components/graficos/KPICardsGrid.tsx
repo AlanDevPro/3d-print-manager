@@ -2,9 +2,8 @@
 //
 // Tarjetas KPI del dashboard. 100% derivadas de la serie mensual real
 // (ingresos, egresos y pedido_impresion_intentos). Sin mocks.
-
 import { useTheme } from "@/hooks/useTheme";
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Polyline } from "react-native-svg";
 import { KpiUI, MesFinancieroUI } from "../../types";

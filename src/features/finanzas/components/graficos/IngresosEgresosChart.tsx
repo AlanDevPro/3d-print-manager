@@ -2,21 +2,21 @@
 //
 // Barras agrupadas (ingresos / egresos) + línea de utilidad neta.
 // Recibe la serie mensual ya calculada desde `useSerieMensual`.
-
 import { useTheme } from "@/hooks/useTheme";
+import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, {
-  Circle,
-  G,
-  Line,
-  Polyline,
-  Rect,
-  Text as SvgText,
+    Circle,
+    G,
+    Line,
+    Polyline,
+    Rect,
+    Text as SvgText,
 } from "react-native-svg";
 import { MesFinancieroUI } from "../../types";
 import {
-  formatearCompacto,
-  formatearMoneda,
+    formatearCompacto,
+    formatearMoneda,
 } from "../../utils/finanzasFormato";
 import { coloresFinanzas } from "../../utils/finanzasTema";
 import { estilosLeyenda, LeyendaItem, TarjetaGrafico } from "./TarjetaGrafico";

@@ -3,9 +3,8 @@
 // Egresos por categoría + desglose por concepto de la categoría seleccionada.
 // La data se arma en `agruparEgresosPorCategoria(egresos)` a partir de la tabla
 // `egresos` (categoria + concepto), sin datos estáticos.
-
 import { useTheme } from "@/hooks/useTheme";
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { CategoriaEgreso, CategoriaEgresoUI } from "../../types";

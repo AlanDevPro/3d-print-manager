@@ -1,3 +1,4 @@
+//src/feature/notificaciones/services/notificacionesService.ts
 import { supabase } from "../../../../supabase/client";
 import { Notificacion, NotificacionRow } from "../types";
 

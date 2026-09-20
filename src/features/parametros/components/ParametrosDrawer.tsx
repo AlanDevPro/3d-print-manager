@@ -3,24 +3,24 @@ import { useConfiguracionTaller } from "@/context/ConfiguracionTallerContext";
 import { ThemeContext } from "@/context/ThemeContext";
 import { parametrosService } from "@/features/parametros/services/parametrosService";
 import {
-  ConfigParametros,
-  EspecificacionMaquina,
-  ImpresoraDepreciacion,
-  PARAMETROS_VACIOS,
-  TarifasMoneda,
+    ConfigParametros,
+    EspecificacionMaquina,
+    ImpresoraDepreciacion,
+    PARAMETROS_VACIOS,
+    TarifasMoneda,
 } from "@/features/parametros/types";
-import { useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import {
-  Alert,
-  Animated,
-  Dimensions,
-  Easing,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    Alert,
+    Animated,
+    Dimensions,
+    Easing,
+    Modal,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 import { DepreciacionSection } from "./DepreciacionSection";
 import { DrawerSection } from "./DrawerSection";

@@ -1,5 +1,6 @@
 // src/features/cotizacion/components/forms/CotizacionForm.tsx
 import { Ionicons } from "@expo/vector-icons";
+import React from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import type { UseCotizacionReturn } from "@/features/cotizacion/hooks/useCotizacion";
@@ -70,8 +71,12 @@ export function CotizacionForm({
     );
   }
 
-  const { pasosPorId, pesoTotalGramos, pesoMinimoConMargen, materialesDisponibles } =
-    validacion;
+  const {
+    pasosPorId,
+    pesoTotalGramos,
+    pesoMinimoConMargen,
+    materialesDisponibles,
+  } = validacion;
 
   const pasosCompletos = validacion.pasos.filter((p) => p.completo).length;
   const totalPasos = validacion.pasos.length;
@@ -103,7 +108,8 @@ export function CotizacionForm({
           />
         </View>
         <Text style={[styles.progressText, { color: theme.textSecondary }]}>
-          Paso {Math.min(pasosCompletos + (progreso === 100 ? 0 : 1), totalPasos)} de{" "}
+          Paso{" "}
+          {Math.min(pasosCompletos + (progreso === 100 ? 0 : 1), totalPasos)} de{" "}
           {totalPasos} · {pasosCompletos} completados
         </Text>
       </View>
@@ -204,8 +210,14 @@ export function CotizacionForm({
 
       {Boolean(error) && (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={18} color={theme.danger} />
-          <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
+          <Ionicons
+            name="alert-circle-outline"
+            size={18}
+            color={theme.danger}
+          />
+          <Text style={[styles.errorText, { color: theme.danger }]}>
+            {error}
+          </Text>
         </View>
       )}
     </View>

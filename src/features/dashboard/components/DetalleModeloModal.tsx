@@ -1,13 +1,14 @@
 // src/features/dashboard/components/DetalleModeloModal.tsx
 import { formatBs } from "@/utils/format";
+import React from "react";
 import {
-  Image,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Image,
+    Modal,
+    Pressable,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { ModeloUI } from "../types";
 import { DetalleItem } from "./DetalleItem";

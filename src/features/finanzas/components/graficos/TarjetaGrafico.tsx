@@ -4,9 +4,8 @@
 // - mide su ancho real con onLayout (nada de Dimensions, funciona en tablet y
 //   al rotar la pantalla)
 // - centraliza título, subtítulo, leyenda, pie, estado de carga y estado vacío
-
 import { useTheme } from "@/hooks/useTheme";
-import { ReactNode, useState } from "react";
+import React, { ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { coloresFinanzas } from "../../utils/finanzasTema";
 

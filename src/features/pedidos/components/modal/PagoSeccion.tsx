@@ -1,21 +1,21 @@
 // src/features/pedidos/components/modal/PagoSeccion.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    Modal,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    View,
 } from "react-native";
 import { PAGO_CONFIG } from "../../constants";
 import {
-  confirmarEntregaPedido,
-  metodoRequiereComprobante,
+    confirmarEntregaPedido,
+    metodoRequiereComprobante,
 } from "../../services/pedidosService";
 import { EstadoPago, MetodoPago, Pedido } from "../../types";
 import { formatBs } from "../../utils/formato";

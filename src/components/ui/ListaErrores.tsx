@@ -1,5 +1,6 @@
 // src/components/ui/ListaErrores.tsx
 import { Ionicons } from "@expo/vector-icons";
+import React from "react";
 import { StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 import type { ErrorCampo } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";

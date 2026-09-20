@@ -1,18 +1,19 @@
 // src/features/pedidos/components/PedidoCard.tsx
 import { Ionicons } from "@expo/vector-icons";
+import React from "react";
 import {
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Linking,
+    Pressable,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import {
-  ENVIO_CONFIG,
-  PAGO_CONFIG,
-  PRIORIDAD_CONFIG,
-  estadoConfig,
+    ENVIO_CONFIG,
+    PAGO_CONFIG,
+    PRIORIDAD_CONFIG,
+    estadoConfig,
 } from "../constants";
 import { EstadoPago, Pedido } from "../types";
 import { calcularPrioridad } from "../utils/fechas";

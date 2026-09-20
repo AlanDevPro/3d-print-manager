@@ -52,6 +52,12 @@ const crearPiezaVacia = (numero: number): PiezaFormState => ({
   tiempo_impresion_horas: "",
   tiempo_impresion_minutos: "0",
   foto_pieza: "",
+  // 🔩 Sin accesorio por defecto: si el usuario no presiona el botón,
+  // estos campos quedan vacíos y no participan en ningún cálculo.
+  tiene_accesorio: "false",
+  accesorio_nombre: "",
+  accesorio_costo_unitario: "",
+  accesorio_descripcion: "",
 });
 
 export function useCotizacion() {
@@ -206,6 +212,18 @@ export function useCotizacion() {
       if (!p.foto_pieza) {
         return `${etiqueta}: toma una foto de la pieza antes de calcular`;
       }
+      // 🔩 Si el usuario activó el accesorio, exigimos nombre y costo válidos.
+      if (p.tiene_accesorio === "true") {
+        if (!p.accesorio_nombre?.trim()) {
+          return `${etiqueta}: escribe el nombre del accesorio o quítalo`;
+        }
+        if (
+          !Number(p.accesorio_costo_unitario) ||
+          Number(p.accesorio_costo_unitario) <= 0
+        ) {
+          return `${etiqueta}: ingresa un costo unitario válido para el accesorio`;
+        }
+      }
     }
     return null;
   }, [form.filamento_id, form.impresora_id, piezas]);
@@ -258,6 +276,12 @@ export function useCotizacion() {
             peso_gramos: Number(p.peso_gramos),
             tiempo_impresion_horas: Number(p.tiempo_impresion_horas) || 0,
             tiempo_impresion_minutos: Number(p.tiempo_impresion_minutos) || 0,
+            // 🔩 Accesorio de la pieza: solo se envía si el switch está activo
+            // y tiene nombre; de lo contrario no afecta ningún cálculo.
+            tiene_accesorio: p.tiene_accesorio === "true",
+            accesorio_nombre: p.accesorio_nombre || undefined,
+            accesorio_costo_unitario: Number(p.accesorio_costo_unitario) || 0,
+            accesorio_descripcion: p.accesorio_descripcion || undefined,
           })),
           tiempo_preparacion_minutos: Number(
             form.tiempo_preparacion_minutos || 0,

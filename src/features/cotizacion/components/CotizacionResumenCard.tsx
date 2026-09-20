@@ -2,7 +2,7 @@
 import type { ResultadoCotizacion } from "@/features/cotizacion/types";
 import { useTheme } from "@/hooks/useTheme";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import {
@@ -145,6 +145,17 @@ export function CotizacionResumenCard({
     ? resultado.precio_final
     : piezaSeleccionada!.precio_total_pieza;
 
+  // 🔩 Costo de accesorios: total del proyecto en la vista general, o solo
+  // el de esta pieza (si lo tiene) en la vista por pieza.
+  const costoAccesoriosMostrado = esVistaGeneral
+    ? (resultado.costo_adicional_accesorios ?? 0)
+    : (piezaSeleccionada!.costo_accesorio_total ?? 0);
+  const accesoriosLabel = esVistaGeneral
+    ? "Accesorios adicionales (todas las piezas)"
+    : piezaSeleccionada!.accesorio_nombre
+      ? `Accesorio: ${piezaSeleccionada!.accesorio_nombre}`
+      : "Accesorio de esta pieza";
+
   const costSegments: CostSegment[] = [
     { key: "mat", label: "MATERIAL", flex: matDirecto || 0, color: "#1F2937" },
     {
@@ -244,6 +255,8 @@ export function CotizacionResumenCard({
         costoDiseno={
           esVistaGeneral ? Number(resultado.precio_personalizacion) : 0
         }
+        costoAccesorios={costoAccesoriosMostrado}
+        accesoriosLabel={accesoriosLabel}
         costoBaseTotal={costoBaseTotal}
         utilidadLabel={
           esVistaGeneral

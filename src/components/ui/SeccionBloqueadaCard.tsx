@@ -1,6 +1,6 @@
 // src/components/ui/SeccionBloqueadaCard.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   LayoutAnimation,
   Pressable,

@@ -1,13 +1,13 @@
 // src/features/materiales/services/materialesService.ts
 import { supabase } from "../../../../supabase/client";
 import type {
-    ConfiguracionEmpresa,
-    Filamento,
-    FilamentoInput,
-    Impresora,
-    ImpresoraInput,
-    Material,
-    ReglaMargenGanancia,
+  ConfiguracionEmpresa,
+  Filamento,
+  FilamentoInput,
+  Impresora,
+  ImpresoraInput,
+  Material,
+  ReglaMargenGanancia,
 } from "../types";
 
 /* ============================================================================
@@ -34,13 +34,27 @@ const DEFAULT_CONFIGURACION = (empresaId: string): ConfiguracionEmpresa => ({
    ============================================================================ */
 
 /**
- * Obtiene el ID de la empresa asociada al usuario autenticado.
+ * Obtiene el ID de la empresa asociada al usuario autenticado,
+ * priorizando la membresía activa (multitenant) y usando el creador como respaldo.
  */
 export async function getEmpresaIdByUserId(userId: string): Promise<string> {
   if (!userId) {
     throw new Error("Se requiere un userId válido para consultar la empresa.");
   }
 
+  // 1. Intentar resolver primero como miembro activo (soporte multiempresa/roles)
+  const { data: miembro, error: errorMiembro } = await supabase
+    .from("empresa_miembros")
+    .select("empresa_id")
+    .eq("user_id", userId)
+    .eq("estado", "activo")
+    .maybeSingle();
+
+  if (miembro?.empresa_id) {
+    return miembro.empresa_id;
+  }
+
+  // 2. Fallback: empresa creada directamente por el usuario (si no está en empresa_miembros)
   const { data, error } = await supabase
     .from("empresas")
     .select("id")
@@ -50,7 +64,7 @@ export async function getEmpresaIdByUserId(userId: string): Promise<string> {
   if (error || !data) {
     console.error(
       "[getEmpresaIdByUserId] Error obteniendo empresa:",
-      error?.message,
+      error?.message ?? errorMiembro?.message,
     );
     throw new Error("No se encontró una empresa asociada a este usuario.");
   }

@@ -1,5 +1,6 @@
 // src/features/cotizacion/components/forms/sections/PiezasSection.tsx
 import { Ionicons } from "@expo/vector-icons";
+import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { SeccionErroresInline } from "@/components/ui/SeccionErroresInline";

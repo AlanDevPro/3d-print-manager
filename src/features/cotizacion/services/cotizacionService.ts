@@ -68,6 +68,45 @@ async function subirFotoPieza(
   }
 }
 
+/**
+ * 🔩 Busca en el catálogo de accesorios de la empresa uno con el mismo
+ * nombre (sin importar mayúsculas/espacios); si no existe, lo crea con el
+ * costo unitario indicado. Devuelve el id del accesorio a usar en
+ * `cotizacion_item_accesorios`.
+ */
+async function obtenerOCrearAccesorio(
+  empresaId: string,
+  nombre: string,
+  descripcion: string | null,
+  costoUnitario: number,
+): Promise<string> {
+  const nombreLimpio = nombre.trim();
+
+  const { data: existente, error: errorBusqueda } = await supabase
+    .from("accesorios")
+    .select("id")
+    .eq("empresa_id", empresaId)
+    .ilike("nombre", nombreLimpio)
+    .maybeSingle();
+
+  if (errorBusqueda) throw errorBusqueda;
+  if (existente) return existente.id;
+
+  const { data: nuevoAccesorio, error: errorInsert } = await supabase
+    .from("accesorios")
+    .insert({
+      empresa_id: empresaId,
+      nombre: nombreLimpio,
+      descripcion: descripcion || null,
+      costo_unitario: costoUnitario,
+    })
+    .select("id")
+    .single();
+
+  if (errorInsert) throw errorInsert;
+  return nuevoAccesorio.id;
+}
+
 export async function guardarCotizacion({
   userId,
   empresaId,
@@ -155,11 +194,67 @@ export async function guardarCotizacion({
     };
   });
 
-  const { error: errorItems } = await supabase
+  // .select("id") es necesario para poder vincular después cada renglón
+  // insertado con su(s) accesorio(s) en cotizacion_item_accesorios.
+  const { data: itemsInsertados, error: errorItems } = await supabase
     .from("cotizacion_items")
-    .insert(itemsAInsertar);
+    .insert(itemsAInsertar)
+    .select("id");
 
   if (errorItems) throw errorItems;
+
+  // 4. 🔩 Accesorios: por cada pieza que tenga uno, se busca/crea en el
+  // catálogo `accesorios` de la empresa y se vincula al item recién creado
+  // en `cotizacion_item_accesorios`, guardando el costo aplicado en ese
+  // momento (por si el precio del catálogo cambia después).
+  if (empresaId) {
+    const accesoriosAInsertar: Array<{
+      cotizacion_item_id: string;
+      accesorio_id: string;
+      cantidad: number;
+      costo_unitario_aplicado: number;
+    }> = [];
+
+    for (let i = 0; i < resultado.piezas.length; i++) {
+      const piezaResultado = resultado.piezas[i];
+      const itemInsertado = itemsInsertados?.[i];
+
+      if (
+        !itemInsertado ||
+        !piezaResultado.tiene_accesorio ||
+        !piezaResultado.accesorio_nombre ||
+        piezaResultado.costo_accesorio_total <= 0
+      ) {
+        continue;
+      }
+
+      const accesorioId = await obtenerOCrearAccesorio(
+        empresaId,
+        piezaResultado.accesorio_nombre,
+        piezaResultado.accesorio_descripcion ?? null,
+        piezaResultado.costo_accesorio_unit,
+      );
+
+      accesoriosAInsertar.push({
+        cotizacion_item_id: itemInsertado.id,
+        accesorio_id: accesorioId,
+        cantidad: piezaResultado.cantidad,
+        costo_unitario_aplicado: piezaResultado.costo_accesorio_unit,
+      });
+    }
+
+    if (accesoriosAInsertar.length > 0) {
+      const { error: errorAccesorios } = await supabase
+        .from("cotizacion_item_accesorios")
+        .insert(accesoriosAInsertar);
+
+      if (errorAccesorios) throw errorAccesorios;
+    }
+  } else if (resultado.piezas.some((p) => p.tiene_accesorio)) {
+    console.warn(
+      "⚠️ No se guardaron los accesorios de las piezas: falta empresaId en guardarCotizacion.",
+    );
+  }
 
   return cotizacion;
 }

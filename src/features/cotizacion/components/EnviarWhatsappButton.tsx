@@ -1,12 +1,11 @@
-// src/features/cotizacion/components/EnviarWhatsappButton.tsx
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import React, { useState } from "react"; // src/features/cotizacion/components/EnviarWhatsappButton.tsx
 import {
-    ActivityIndicator,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 import { useTheme } from "@/hooks/useTheme";
