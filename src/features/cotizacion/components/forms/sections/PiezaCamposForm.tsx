@@ -1,3 +1,4 @@
+// src/features/cotizacion/components/forms/sections/PiezaCamposForm.tsx
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
@@ -70,7 +71,7 @@ export function PiezaCamposForm({
       <View style={styles.row}>
         <LabeledField
           icon="scale-outline"
-          label="Peso por pieza"
+          label="Gramos de Impresion"
           placeholder="Ej. 120"
           value={pieza.peso_gramos}
           onChangeText={(v) =>
@@ -130,11 +131,10 @@ export function PiezaCamposForm({
           unit="min"
           surface="primary"
           containerStyle={[styles.flex1, styles.ml8]}
-          icon={"search"}
         />
       </View>
 
-      {/* 📸 Foto de la pieza — obligatoria, justo debajo del tiempo de impresión */}
+      {/* 📸 Foto de la pieza — obligatoria */}
       <View style={styles.labelGroup}>
         <Ionicons name="image-outline" size={16} color={theme.textSecondary} />
         <Text style={[styles.label, { color: theme.textSecondary }]}>
@@ -171,7 +171,7 @@ export function PiezaCamposForm({
         <Image source={{ uri: pieza.foto_pieza }} style={styles.preview} />
       ) : null}
 
-      {/* 🔩 Accesorio opcional de la pieza — debajo de la foto, oculto por defecto */}
+      {/* 🔩 Accesorio opcional rediseñado */}
       <PiezaAccesorioSection pieza={pieza} onUpdateField={onUpdateField} />
     </View>
   );

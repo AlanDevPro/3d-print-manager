@@ -59,6 +59,8 @@ export default function CotizarScreen() {
     form: cotizacion.form,
     piezas: cotizacion.piezas,
     calcular: cotizacion.calcular,
+    config: cotizacion.config,
+    reglasMargen: cotizacion.reglasMargen,
   });
 
   const handleGuardarCliente = async (cliente: {

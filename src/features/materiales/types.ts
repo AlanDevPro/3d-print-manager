@@ -1,5 +1,3 @@
-//src/features/materiales/types.ts
-
 /* ============================================================================
    ENTIDADES BASE DE LA BASE DE DATOS (ESQUEMA MULTITENANT)
    ============================================================================ */
@@ -8,7 +6,7 @@ export interface ConfiguracionEmpresa {
   empresa_id: string;
   costo_kwh: number;
   costo_mano_obra_hora: number;
-  costo_operativo_fijo_mensual: number;
+  sueldo_mensual: number;
   horas_laborables_mes: number;
   tasa_fallo_defecto_pct: number;
   impuesto_pct: number;
@@ -17,6 +15,7 @@ export interface ConfiguracionEmpresa {
   qr_pago_url: string | null;
   qr_pago_titular: string | null;
   updated_at: string;
+  tiempo_dedicacion_minutos: number;
 }
 
 export interface Filamento {

@@ -1,14 +1,13 @@
 import { supabase } from "../../../../supabase/client";
 import {
-    mapDbToParametros,
-    mapImpresoraToDb,
-    mapParametrosToDbConfig,
+  mapDbToParametros,
+  mapImpresoraToDb,
 } from "../mappers/parametrosMapper";
 import {
-    ImpresoraDepreciacion,
-    PARAMETROS_VACIOS,
-    ParametrosOperativos,
-    ReglaMargenGanancia,
+  ImpresoraDepreciacion,
+  PARAMETROS_VACIOS,
+  ParametrosOperativos,
+  ReglaMargenGanancia,
 } from "../types";
 
 export const parametrosService = {
@@ -57,7 +56,19 @@ export const parametrosService = {
   },
 
   async saveConfiguracion(empresaId: string, parametros: ParametrosOperativos) {
-    const dbPayload = mapParametrosToDbConfig(empresaId, parametros);
+    // 💡 Mapeo limpio asegurando únicamente las columnas existentes en la tabla 'configuracion_empresa'
+    const dbPayload = {
+      empresa_id: empresaId,
+      moneda: parametros.tarifas?.monedaPrincipal ?? parametros.moneda,
+      costo_kwh: parametros.tarifas?.tarifaElectricaKwh,
+      costo_mano_obra_hora:
+        parametros.costo_mano_obra_hora ?? parametros.manoObra?.costoHora,
+      sueldo_mensual: parametros.manoObra?.sueldoMensual ?? 0,
+      tiempo_dedicacion_minutos:
+        parametros.manoObra?.tiempoInvertidoMinutos ?? 0,
+      updated_at: new Date().toISOString(),
+    };
+
     const { error } = await supabase
       .from("configuracion_empresa")
       .upsert(dbPayload, { onConflict: "empresa_id" });
@@ -78,8 +89,6 @@ export const parametrosService = {
     if (error) throw error;
     return data;
   },
-
-  // 🟢 Métodos para Reglas de Margen de Ganancia adaptados
 
   async addReglaMargen(
     empresaId: string,

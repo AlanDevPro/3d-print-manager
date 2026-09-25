@@ -73,35 +73,42 @@ export function calcularCotizacion(
     60;
 
   // --------------------------------------------------------------------
-  // 1. COSTOS DIRECTOS POR PIEZA (Material, Depreciación y Energía - SIN mano de obra)
-  //    + costo de accesorio propio de la pieza (si tiene), calculado APARTE.
+  // 1. COSTOS DIRECTOS POR PIEZA (Material, Depreciación y Energía)
+  //
+  //    ⚠️ IMPORTANTE: peso_gramos y tiempo_impresion_* que llegan del
+  //    formulario ya representan el TOTAL del lote de esa pieza (ej: el
+  //    peso combinado de los 14 llaveros impresos juntos, y la duración
+  //    total de esa impresión). Por eso NO se multiplican por `cantidad`
+  //    para calcular material/depreciación/energía: `cantidad` aquí solo
+  //    sirve para (a) contar cuántas unidades de esa pieza se cotizan y
+  //    (b) multiplicar el costo del accesorio, que sí es por unidad física.
   // --------------------------------------------------------------------
   const piezasCalculadas = piezas.map((p, idx) => {
     const id = p.id || `pieza-${idx + 1}`;
     const cantidadNum = Math.max(1, Number(p.cantidad) || 1);
-    const pesoGramosNum = Number(p.peso_gramos) || 0;
+    const pesoGramosNum = Number(p.peso_gramos) || 0; // peso TOTAL del lote
     const horasImpresionTotal =
       (Number(p.tiempo_impresion_horas) || 0) +
-      (Number(p.tiempo_impresion_minutos) || 0) / 60;
+      (Number(p.tiempo_impresion_minutos) || 0) / 60; // tiempo TOTAL del lote
 
-    const costo_material_a =
+    // Costos TOTALES del lote de esta pieza (sin multiplicar por cantidad)
+    const costo_material_total =
       capacidadRollo > 0
         ? pesoGramosNum * (costoCompraFilamento / capacidadRollo)
         : 0;
 
-    const depreciacion_c =
+    const costo_depreciacion_total =
       vidaUtilHoras > 0
         ? horasImpresionTotal * (costoCompraImpresora / vidaUtilHoras)
         : 0;
 
-    const costo_energia_d = potenciaKw * horasImpresionTotal * costoKwh;
+    const costo_energia_total = potenciaKw * horasImpresionTotal * costoKwh;
 
-    const costo_subtotal_unit =
-      costo_material_a + depreciacion_c + costo_energia_d;
+    const subtotal_directo_pieza =
+      costo_material_total + costo_depreciacion_total + costo_energia_total;
 
-    // 🔩 Accesorio de la pieza (opcional): costo_unitario_accesorio * cantidad
-    // de ESTA pieza únicamente. No entra al costo directo ni recibe riesgo/
-    // utilidad, igual que el precio de personalización.
+    // 🔩 Accesorio de la pieza (opcional): SÍ se multiplica por cantidad,
+    // porque cada unidad física (cada llavero) lleva su propio accesorio.
     const tieneAccesorio = Boolean(
       p.tiene_accesorio && p.accesorio_nombre?.trim(),
     );
@@ -117,14 +124,21 @@ export function calcularCotizacion(
       peso_gramos: pesoGramosNum,
       tiempo_impresion_horas: Number(p.tiempo_impresion_horas) || 0,
       tiempo_impresion_minutos: Number(p.tiempo_impresion_minutos) || 0,
-      costo_material_unit: costo_material_a,
-      costo_amortizacion_unit: depreciacion_c,
-      costo_energia_unit: costo_energia_d,
-      costo_subtotal_unit,
-      costo_material: costo_material_a * cantidadNum,
-      costo_depreciacion: depreciacion_c * cantidadNum,
-      costo_energia: costo_energia_d * cantidadNum,
-      subtotal_directo_pieza: costo_subtotal_unit * cantidadNum,
+      // Los campos "_unit" son el promedio POR PIEZA INDIVIDUAL (para
+      // reportes y para guardarse en cotizacion_items): se obtienen
+      // repartiendo el costo total del lote entre la cantidad de piezas.
+      costo_material_unit:
+        cantidadNum > 0 ? costo_material_total / cantidadNum : 0,
+      costo_amortizacion_unit:
+        cantidadNum > 0 ? costo_depreciacion_total / cantidadNum : 0,
+      costo_energia_unit:
+        cantidadNum > 0 ? costo_energia_total / cantidadNum : 0,
+      costo_subtotal_unit:
+        cantidadNum > 0 ? subtotal_directo_pieza / cantidadNum : 0,
+      costo_material: costo_material_total,
+      costo_depreciacion: costo_depreciacion_total,
+      costo_energia: costo_energia_total,
+      subtotal_directo_pieza,
       tiene_accesorio: tieneAccesorio,
       accesorio_nombre: tieneAccesorio ? p.accesorio_nombre!.trim() : undefined,
       accesorio_descripcion: tieneAccesorio
@@ -136,7 +150,9 @@ export function calcularCotizacion(
   });
 
   // --------------------------------------------------------------------
-  // 2. MANO DE OBRA: Costo FIJO del proyecto (calculado una sola vez)
+  // 2. MANO DE OBRA: Costo FIJO del proyecto (calculado una sola vez).
+  //    tiempo_preparacion_minutos llega desde config.tiempo_dedicacion_minutos
+  //    (ver useCotizacion.ts), o el valor que el usuario haya ajustado.
   // --------------------------------------------------------------------
   const costo_mano_obra_total = horasTrabajoManual * tasaHoraHombre;
 
@@ -152,8 +168,11 @@ export function calcularCotizacion(
     (acc, p) => acc + p.cantidad,
     0,
   );
+
+  // El peso total del proyecto ya NO se multiplica por cantidad: cada
+  // p.peso_gramos ya es el total del lote de esa pieza.
   const pesoTotalGramos = piezasCalculadas.reduce(
-    (acc, p) => acc + p.peso_gramos * p.cantidad,
+    (acc, p) => acc + p.peso_gramos,
     0,
   );
 
@@ -198,15 +217,13 @@ export function calcularCotizacion(
 
   const personalizacionNum = Number(precio_personalizacion) || 0;
 
-  // El costo de accesorios se suma directo al precio final, igual que la
-  // personalización: no recibe riesgo ni utilidad, es un costo aparte.
   const precio_final_total =
     precio_venta_base_total + personalizacionNum + costoAccesoriosTotalProyecto;
 
   const monto_ganancia_total = precio_venta_base_total - costo_base_total;
 
   // --------------------------------------------------------------------
-  // 5. Prorrateo informativo por pieza (Mano de obra, riesgo, utilidad, etc.)
+  // 5. Prorrateo informativo por pieza (Mano de obra, riesgo, utilidad).
   //    El costo de accesorio NO se prorratea: pertenece 100% a su propia pieza.
   // --------------------------------------------------------------------
   const piezasResultado: DesglosePiezaResultado[] = piezasCalculadas.map(

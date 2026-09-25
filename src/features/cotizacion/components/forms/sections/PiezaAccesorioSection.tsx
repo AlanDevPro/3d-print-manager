@@ -17,15 +17,6 @@ interface PiezaAccesorioSectionProps {
   ) => void;
 }
 
-/**
- * Sección opcional debajo de "Foto de la pieza". Si el usuario no presiona
- * el botón, no se muestra ningún campo y el accesorio no participa en
- * ningún cálculo de la cotización.
- *
- * La cantidad del accesorio SIEMPRE es la misma que la de la pieza: se
- * muestra solo de lectura y se actualiza en tiempo real cuando cambia
- * `pieza.cantidad`, nunca se guarda por separado.
- */
 export function PiezaAccesorioSection({
   pieza,
   onUpdateField,
@@ -35,8 +26,6 @@ export function PiezaAccesorioSection({
 
   const alternarAccesorio = () => {
     if (tieneAccesorio) {
-      // Al quitar el accesorio, limpiamos sus datos para que quede
-      // exactamente igual que si el usuario nunca lo hubiera activado.
       onUpdateField(pieza.id, "tiene_accesorio", "false");
       onUpdateField(pieza.id, "accesorio_nombre", "");
       onUpdateField(pieza.id, "accesorio_costo_unitario", "");
@@ -48,34 +37,65 @@ export function PiezaAccesorioSection({
 
   return (
     <View style={styles.wrapper}>
+      {/* Botón de activación principal estilo tarjeta moderna */}
       <Pressable
         style={[
-          styles.toggleButton,
+          styles.toggleCard,
           {
             backgroundColor: tieneAccesorio
-              ? `${theme.primary}1A`
+              ? `${theme.primary}12`
               : theme.bgSurface,
             borderColor: tieneAccesorio ? theme.primary : theme.border,
           },
         ]}
         onPress={alternarAccesorio}
       >
-        <Ionicons
-          name={tieneAccesorio ? "checkmark-circle" : "add-circle-outline"}
-          size={18}
-          color={theme.primary}
-        />
-        <Text style={[styles.toggleText, { color: theme.primary }]}>
-          {tieneAccesorio
-            ? "Quitar accesorio de esta pieza"
-            : "¿Esta pieza lleva algún accesorio?"}
-        </Text>
+        <View
+          style={[
+            styles.iconContainer,
+            {
+              backgroundColor: tieneAccesorio
+                ? theme.primary
+                : theme.border + "40",
+            },
+          ]}
+        >
+          <Ionicons
+            name={tieneAccesorio ? "hardware-chip" : "hardware-chip-outline"}
+            size={20}
+            color={tieneAccesorio ? "#FFFFFF" : theme.textSecondary}
+          />
+        </View>
+        <View style={styles.toggleTextContainer}>
+          <Text style={[styles.toggleTitle, { color: theme.textPrimary }]}>
+            Accesorio o herraje adicional
+          </Text>
+          <Text style={[styles.toggleSubtitle, { color: theme.textSecondary }]}>
+            {tieneAccesorio
+              ? "Activado para esta pieza"
+              : "Ej. Insertos de bronce, tornillos, imanes"}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.checkbox,
+            {
+              backgroundColor: tieneAccesorio ? theme.primary : "transparent",
+              borderColor: tieneAccesorio ? theme.primary : theme.border,
+            },
+          ]}
+        >
+          {tieneAccesorio && (
+            <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+          )}
+        </View>
       </Pressable>
 
+      {/* Contenido desplegable cuando el accesorio está activo */}
       {tieneAccesorio && (
         <View
           style={[
-            styles.card,
+            styles.cardContent,
             { backgroundColor: theme.bgSurface, borderColor: theme.border },
           ]}
         >
@@ -118,6 +138,7 @@ export function PiezaAccesorioSection({
                   Cantidad
                 </Text>
               </View>
+
               <View
                 style={[
                   styles.readOnlyBox,
@@ -130,18 +151,18 @@ export function PiezaAccesorioSection({
                 <Text
                   style={[styles.readOnlyText, { color: theme.textPrimary }]}
                 >
-                  {pieza.cantidad || "0"} uds
+                  {pieza.cantidad || "0"}
+                </Text>
+                <Text style={[styles.unitText, { color: theme.textSecondary }]}>
+                  uds
                 </Text>
               </View>
-              <Text style={[styles.hint, { color: theme.textSecondary }]}>
-                Igual a la cantidad de la pieza
-              </Text>
             </View>
           </View>
 
           <LabeledField
             icon="document-text-outline"
-            label="Descripción (opcional)"
+            label="Descripción o instrucción (opcional)"
             placeholder="Ej. Se inserta con calor, 1 por pieza"
             value={pieza.accesorio_descripcion}
             onChangeText={(v) =>
@@ -156,42 +177,68 @@ export function PiezaAccesorioSection({
 }
 
 const styles = StyleSheet.create({
-  wrapper: { marginTop: 14 },
-  toggleButton: {
+  wrapper: { marginTop: 16 },
+  toggleCard: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderStyle: "dashed",
+    borderWidth: 1.5,
+    borderRadius: 12,
+    padding: 12,
+    gap: 12,
+  },
+  iconContainer: {
+    width: 36,
+    height: 36,
     borderRadius: 8,
-    padding: 12,
     justifyContent: "center",
+    alignItems: "center",
   },
-  toggleText: { fontSize: 13, fontWeight: "600" },
-  card: {
+  toggleTextContainer: {
+    flex: 1,
+    gap: 2,
+  },
+  toggleTitle: {
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  toggleSubtitle: {
+    fontSize: 11.5,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  cardContent: {
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 12,
+    padding: 14,
     marginTop: 10,
-    gap: 4,
+    gap: 10,
   },
-  row: { flexDirection: "row" },
+  row: { flexDirection: "row", alignItems: "flex-end" },
   flex1: { flex: 1 },
   ml8: { marginLeft: 8 },
   labelGroup: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    marginTop: 10,
     marginBottom: 6,
   },
   label: { fontSize: 13, fontWeight: "600" },
   readOnlyBox: {
     borderWidth: 1,
     borderRadius: 8,
-    paddingVertical: 12,
     paddingHorizontal: 12,
-    justifyContent: "center",
+    paddingVertical: 10, // Idéntico al paddingVertical del TextInput de LabeledField
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  readOnlyText: { fontSize: 14, fontWeight: "600" },
-  hint: { fontSize: 10.5, marginTop: 4 },
+  readOnlyText: { fontSize: 14, fontWeight: "400" },
+  unitText: { fontSize: 13, fontWeight: "700", marginLeft: 6, opacity: 0.8 },
 });

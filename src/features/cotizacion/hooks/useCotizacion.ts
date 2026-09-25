@@ -2,7 +2,7 @@
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useClientes } from "@/features/clientes/hooks/useClientes";
 import { useMaterialesTaller } from "@/features/materiales/hooks/useMaterialesTaller";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { guardarCotizacion } from "../services/cotizacionService";
 import type {
   CotizarFormState,
@@ -23,7 +23,10 @@ const initialForm: CotizarFormState = {
   precio_personalizacion: "0",
   precio_mayorista: "",
   precio_minorista: "",
-  tiempo_preparacion_minutos: "15",
+  // 🕒 Placeholder hasta que cargue configuracion_empresa.tiempo_dedicacion_minutos;
+  // el efecto de sincronización más abajo lo sobrescribe con el valor real
+  // y lo mantiene al día en tiempo real mientras el usuario no lo edite a mano.
+  tiempo_preparacion_minutos: "0",
   tiempo_postprocesado_minutos: "0",
   imagen_referencia: "",
   notas: "",
@@ -52,8 +55,6 @@ const crearPiezaVacia = (numero: number): PiezaFormState => ({
   tiempo_impresion_horas: "",
   tiempo_impresion_minutos: "0",
   foto_pieza: "",
-  // 🔩 Sin accesorio por defecto: si el usuario no presiona el botón,
-  // estos campos quedan vacíos y no participan en ningún cálculo.
   tiene_accesorio: "false",
   accesorio_nombre: "",
   accesorio_costo_unitario: "",
@@ -104,6 +105,50 @@ export function useCotizacion() {
    */
 
   /**
+   * 🕒 SINCRONIZACIÓN EN TIEMPO REAL de tiempo_preparacion_minutos con
+   * configuracion_empresa.tiempo_dedicacion_minutos.
+   */
+  const tiempoPreparacionTocadoManual = useRef(false);
+
+  const updateField = useCallback(
+    (field: keyof CotizarFormState, value: string) => {
+      if (field === "tiempo_preparacion_minutos") {
+        tiempoPreparacionTocadoManual.current = true;
+      }
+
+      setForm((prev) => {
+        if (
+          (field === "nombre_cliente" || field === "telefono_cliente") &&
+          prev.cliente_id
+        ) {
+          return { ...prev, [field]: value, cliente_id: "" };
+        }
+        return { ...prev, [field]: value };
+      });
+
+      if (CAMPOS_QUE_AFECTAN_CALCULO.has(field)) {
+        setResultado(null);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!config) return;
+    if (tiempoPreparacionTocadoManual.current) return;
+
+    const minutosDedicacionReal = Number(config.tiempo_dedicacion_minutos) || 0;
+    const valorComoTexto = String(minutosDedicacionReal);
+
+    setForm((prev) => {
+      if (prev.tiempo_preparacion_minutos === valorComoTexto) return prev;
+      return { ...prev, tiempo_preparacion_minutos: valorComoTexto };
+    });
+
+    setResultado(null);
+  }, [config?.tiempo_dedicacion_minutos]);
+
+  /**
    * Si el filamento o la impresora seleccionados desaparecen del catálogo
    * (se borraron, se quedaron sin stock, cambió la empresa), limpiamos la
    * selección para que la validación secuencial vuelva a bloquear el paso.
@@ -130,25 +175,6 @@ export function useCotizacion() {
   const limpiarResultado = useCallback(() => {
     setResultado(null);
   }, []);
-
-  const updateField = useCallback(
-    (field: keyof CotizarFormState, value: string) => {
-      setForm((prev) => {
-        if (
-          (field === "nombre_cliente" || field === "telefono_cliente") &&
-          prev.cliente_id
-        ) {
-          return { ...prev, [field]: value, cliente_id: "" };
-        }
-        return { ...prev, [field]: value };
-      });
-
-      if (CAMPOS_QUE_AFECTAN_CALCULO.has(field)) {
-        setResultado(null);
-      }
-    },
-    [],
-  );
 
   const updatePiezaField = useCallback(
     (id: string, field: keyof Omit<PiezaFormState, "id">, value: string) => {
@@ -212,7 +238,6 @@ export function useCotizacion() {
       if (!p.foto_pieza) {
         return `${etiqueta}: toma una foto de la pieza antes de calcular`;
       }
-      // 🔩 Si el usuario activó el accesorio, exigimos nombre y costo válidos.
       if (p.tiene_accesorio === "true") {
         if (!p.accesorio_nombre?.trim()) {
           return `${etiqueta}: escribe el nombre del accesorio o quítalo`;
@@ -276,8 +301,6 @@ export function useCotizacion() {
             peso_gramos: Number(p.peso_gramos),
             tiempo_impresion_horas: Number(p.tiempo_impresion_horas) || 0,
             tiempo_impresion_minutos: Number(p.tiempo_impresion_minutos) || 0,
-            // 🔩 Accesorio de la pieza: solo se envía si el switch está activo
-            // y tiene nombre; de lo contrario no afecta ningún cálculo.
             tiene_accesorio: p.tiene_accesorio === "true",
             accesorio_nombre: p.accesorio_nombre || undefined,
             accesorio_costo_unitario: Number(p.accesorio_costo_unitario) || 0,
@@ -377,8 +400,18 @@ export function useCotizacion() {
           })),
         });
 
+        // 🕒 Al terminar, liberamos el "candado" de edición manual para
+        // que la próxima cotización vuelva a autocompletarse con el valor
+        // real y actual de configuracion_empresa.tiempo_dedicacion_minutos.
+        tiempoPreparacionTocadoManual.current = false;
+
         const nuevaPiezaInicial = crearPiezaVacia(1);
-        setForm(initialForm);
+        setForm({
+          ...initialForm,
+          tiempo_preparacion_minutos: config
+            ? String(Number(config.tiempo_dedicacion_minutos) || 0)
+            : initialForm.tiempo_preparacion_minutos,
+        });
         setPiezas([nuevaPiezaInicial]);
         setPiezaActivaId(nuevaPiezaInicial.id);
         setResultado(null);
@@ -400,6 +433,7 @@ export function useCotizacion() {
       resultado,
       form,
       piezas,
+      config,
       resolverClienteId,
       recargarTaller,
       recargarClientes,

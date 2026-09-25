@@ -31,10 +31,6 @@ export function mapDbToParametros(
   const monedaDb = config?.moneda ?? "BOB";
   const monedaPrincipal = esMonedaValida(monedaDb) ? monedaDb : "BOB";
 
-  const horasMes = Number(config?.horas_laborables_mes ?? 160);
-  const costoHoraBD = Number(config?.costo_mano_obra_hora ?? 0);
-  const sueldoMensual = costoHoraBD > 0 ? costoHoraBD * horasMes : 0;
-
   const resultado: ParametrosOperativos = {
     id: config?.empresa_id ? String(config.empresa_id) : undefined,
     empresaId: config?.empresa_id ? String(config.empresa_id) : null,
@@ -43,10 +39,11 @@ export function mapDbToParametros(
       tarifaElectricaKwh: Number(config?.costo_kwh ?? 0.8),
       reglasMargen,
     },
+    // 💡 Lectura correcta directa de la base de datos hacia el estado de la app
     manoObra: {
-      tiempoInvertidoMinutos: 0,
-      sueldoMensual,
-      costoHora: costoHoraBD,
+      sueldoMensual: Number(config?.sueldo_mensual ?? 0),
+      tiempoInvertidoMinutos: Number(config?.tiempo_dedicacion_minutos ?? 0),
+      costoHora: Number(config?.costo_mano_obra_hora ?? 0),
     },
     impresoras,
     envio: { ...PARAMETROS_VACIOS.envio },
@@ -85,6 +82,9 @@ export function mapParametrosToDbConfig(
     costo_mano_obra_hora: Number(costoHoraManoObra.toFixed(2)),
     horas_laborables_mes: horasMes,
     moneda: parametros.tarifas?.monedaPrincipal ?? "BOB",
+    // 💡 Inclusión obligatoria de los nuevos campos para que viajen a Supabase
+    sueldo_mensual: sueldo,
+    tiempo_dedicacion_minutos: parametros.manoObra?.tiempoInvertidoMinutos ?? 0,
     costo_operativo_fijo_mensual:
       parametros.avanzados?.costoOperativoFijoMensual ?? 0,
     tasa_fallo_defecto_pct: parametros.avanzados?.tasaFalloDefectoPct ?? 10,

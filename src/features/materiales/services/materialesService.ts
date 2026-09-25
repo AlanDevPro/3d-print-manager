@@ -1,4 +1,3 @@
-// src/features/materiales/services/materialesService.ts
 import { supabase } from "../../../../supabase/client";
 import type {
   ConfiguracionEmpresa,
@@ -18,7 +17,7 @@ const DEFAULT_CONFIGURACION = (empresaId: string): ConfiguracionEmpresa => ({
   empresa_id: empresaId,
   costo_kwh: 0.8,
   costo_mano_obra_hora: 15,
-  costo_operativo_fijo_mensual: 0,
+  sueldo_mensual: 0,
   horas_laborables_mes: 160,
   tasa_fallo_defecto_pct: 5,
   impuesto_pct: 0,
@@ -27,6 +26,7 @@ const DEFAULT_CONFIGURACION = (empresaId: string): ConfiguracionEmpresa => ({
   qr_pago_url: null,
   qr_pago_titular: null,
   updated_at: new Date().toISOString(),
+  tiempo_dedicacion_minutos: 15,
 });
 
 /* ============================================================================

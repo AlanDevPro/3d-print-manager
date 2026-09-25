@@ -2,17 +2,17 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
 import {
-    getConfiguracionEmpresa,
-    getEmpresaIdByUserId,
-    getImpresorasActivas,
-    getMaterialesActivos,
-    getReglasMargenGanancia,
+  getConfiguracionEmpresa,
+  getEmpresaIdByUserId,
+  getImpresorasActivas,
+  getMaterialesActivos,
+  getReglasMargenGanancia,
 } from "../services/materialesService";
 import type {
-    ConfiguracionEmpresa,
-    Impresora,
-    Material,
-    ReglaMargenGanancia,
+  ConfiguracionEmpresa,
+  Impresora,
+  Material,
+  ReglaMargenGanancia,
 } from "../types";
 
 export function useMaterialesTaller() {
@@ -95,7 +95,7 @@ export function useMaterialesTaller() {
           setImpresoras(impsActualizadas);
         },
       )
-      // 3. Cambios en Configuración (Mano de obra, Energía/KWh, Tasa de fallo)
+      // 3. Cambios en Configuración de la Empresa
       .on(
         "postgres_changes",
         {
@@ -104,9 +104,24 @@ export function useMaterialesTaller() {
           table: "configuracion_empresa",
           filter: `empresa_id=eq.${empresaId}`,
         },
-        async () => {
-          const cfgActualizada = await getConfiguracionEmpresa(empresaId);
-          setConfiguracion(cfgActualizada);
+        async (payload) => {
+          console.log(
+            "[Realtime] 🔄 Evento recibido en configuracion_empresa:",
+            payload,
+          );
+          try {
+            const cfgActualizada = await getConfiguracionEmpresa(empresaId);
+            setConfiguracion(cfgActualizada);
+            console.log(
+              "[Realtime] ✅ Estado de configuracion actualizado correctamente:",
+              cfgActualizada,
+            );
+          } catch (err) {
+            console.error(
+              "[Realtime] ❌ Error al recargar configuración tras evento:",
+              err,
+            );
+          }
         },
       )
       // 4. Cambios en Reglas de Margen
@@ -123,7 +138,24 @@ export function useMaterialesTaller() {
           setReglasMargen(reglasActualizadas);
         },
       )
-      .subscribe();
+      .subscribe((status, err) => {
+        if (err) {
+          const errorMessage = err.message || "";
+          // Ignoramos de forma limpia el código 1000 (cierre normal de rutina / heartbeat)
+          if (errorMessage.includes("socket closed: 1000")) {
+            console.log(
+              `[Realtime] ℹ️ Conexión de canal refrescada de forma limpia (Código 1000) para empresa: ${empresaId}`,
+            );
+          } else {
+            console.error(
+              "[Realtime] ❌ Error real en la conexión del canal de Supabase:",
+              err,
+            );
+          }
+        } else {
+          console.log(`[Realtime] 📡 Estado del canal (${empresaId}):`, status);
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
