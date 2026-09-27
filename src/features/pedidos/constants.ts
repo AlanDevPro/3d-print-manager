@@ -26,6 +26,12 @@ export const ESTADOS: ConfigEstado[] = [
     icono: "time-outline",
   },
   {
+    key: "en_cola",
+    label: "En Cola",
+    color: "#6366F1", // Indigo profesional para diferenciarlo de listo/impresión
+    icono: "list-outline",
+  },
+  {
     key: "en_impresion",
     label: "En Impresión",
     color: "#3B82F6",
@@ -89,5 +95,15 @@ export const PRIORIDAD_CONFIG: Record<
   vencido: { label: "Vencido", color: "#EF4444", icono: "warning-outline" },
 };
 
-export const estadoConfig = (estado: EstadoPedido) =>
-  ESTADOS.find((e) => e.key === estado)!;
+// 🛡️ Programación defensiva: Si llega un estado no registrado, retorna un fallback seguro en lugar de crashear
+export const estadoConfig = (estado: EstadoPedido): ConfigEstado => {
+  const encontrada = ESTADOS.find((e) => e.key === estado);
+  if (encontrada) return encontrada;
+
+  return {
+    key: estado,
+    label: estado ? String(estado).replace(/_/g, " ") : "Desconocido",
+    color: "#6B7280", // Gris neutral de respaldo
+    icono: "alert-circle-outline",
+  };
+};

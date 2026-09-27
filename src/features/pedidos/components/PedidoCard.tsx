@@ -2,18 +2,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    Linking,
-    Pressable,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import {
-    ENVIO_CONFIG,
-    PAGO_CONFIG,
-    PRIORIDAD_CONFIG,
-    estadoConfig,
+  ENVIO_CONFIG,
+  PAGO_CONFIG,
+  PRIORIDAD_CONFIG,
+  estadoConfig,
 } from "../constants";
 import { EstadoPago, Pedido } from "../types";
 import { calcularPrioridad } from "../utils/fechas";
@@ -45,13 +45,25 @@ const TIPO_ENVIO_ICONOS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
-  const estadoCfg = estadoConfig(pedido.estado);
-  const pagoCfg = PAGO_CONFIG[pedido.pago.estado];
+  // 🛡️ Doble capa de seguridad defensiva (fallback local por si acaso)
+  const estadoCfg = estadoConfig(pedido.estado) || {
+    key: pedido.estado,
+    label: pedido.estado ?? "Desconocido",
+    color: "#6B7280",
+    icono: "alert-circle-outline",
+  };
+
+  const pagoCfg = PAGO_CONFIG[pedido.pago.estado] || {
+    label: pedido.pago.estado,
+    color: "#6B7280",
+    icono: "alert-circle-outline",
+  };
+
   const prioridad = calcularPrioridad(pedido.fechaEntregaISO, pedido.estado);
-  const prioridadCfg = PRIORIDAD_CONFIG[prioridad];
+  const prioridadCfg = PRIORIDAD_CONFIG[prioridad] || PRIORIDAD_CONFIG.normal;
 
   const obtenerProgresoImpresion = (p: Pedido): number => {
-    if (p.estado === "pendiente") return 0;
+    if (p.estado === "pendiente" || p.estado === "en_cola") return 0;
     if (p.estado === "listo" || p.estado === "entregado") return 1;
 
     if (p.impresion) {
@@ -111,7 +123,6 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
       onPress={onPress}
     >
       {/* 1. SECCIÓN SUPERIOR: CARRUSEL DE IMÁGENES */}
-      {/* Usamos un Pressable hijo o pasamos la acción para garantizar que un toque en la imagen abra el detalle */}
       <View style={styles.imageContainer}>
         <Pressable onPress={onPress} style={{ flex: 1 }}>
           <CarruselImagenesCotizacion
@@ -149,7 +160,7 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
             ]}
           >
             <Ionicons
-              name={PAGO_ICONOS[pedido.pago.estado]}
+              name={PAGO_ICONOS[pedido.pago.estado] ?? "alert-circle"}
               size={11}
               color="#FFFFFF"
             />

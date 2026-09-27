@@ -1,4 +1,3 @@
-// src/features/pedidos/components/DetallePedidoModal.tsx
 import { useEmpresaActual } from "@/context/EmpresaContext";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
@@ -22,8 +21,6 @@ import { HistorialSeccion } from "./modal/HistorialSeccion";
 import { PagoSeccion } from "./modal/PagoSeccion";
 import { SeccionPedidoEnImpresion } from "./modal/SeccionPedidoEnImpresion";
 
-// Tiempo que se deja visible el banner de "pago verificado" antes de cerrar
-// el modal automáticamente. Ajustable en un solo lugar.
 const MS_AUTOCIERRE_TRAS_VERIFICAR = 2200;
 
 interface DetallePedidoModalProps {
@@ -32,7 +29,7 @@ interface DetallePedidoModalProps {
   onClose: () => void;
   onCambiarEstado: (pedido: Pedido, estado: EstadoPedido) => void;
   onToggleChecklist: (pedido: Pedido, itemId: string) => void;
-  onVerificarPago: (pedido: Pedido) => void;
+  onVerificarPago: (pedido: Pedido, montoPersonalizado?: number) => void;
   onLlamar: (pedido: Pedido) => void;
   onWhatsapp: (pedido: Pedido, mensaje: string) => void;
   cargandoConfirmacion?: boolean;
@@ -79,7 +76,6 @@ export function DetallePedidoModal({
     }
   }, [pedido]);
 
-  // Carga de URLs de contacto y QR de la empresa
   useEffect(() => {
     if (!empresaId || !pedido) return;
     fetchEmpresaContacto(empresaId)
@@ -87,9 +83,6 @@ export function DetallePedidoModal({
       .catch(() => {});
   }, [empresaId, pedido?.id]);
 
-  // Autocierre: cuando el pago pasa de "no verificado" a "verificado",
-  // dejamos que el usuario vea el banner de confirmación dentro de
-  // PagoSeccion durante un momento antes de cerrar el modal.
   useEffect(() => {
     const verificadoActual = pedido?.pago.verificado;
 
@@ -125,6 +118,16 @@ export function DetallePedidoModal({
     [],
   );
 
+  // 🔧 Con el fix en verificar_pago_pedido (SQL), un pedido con pago
+  // verificado e impresora ocupada llega directo con estado = 'en_cola'.
+  // Se mantiene el chequeo de "pendiente + verificado" solo como red de
+  // seguridad para pedidos verificados antes de este cambio.
+  const mostrarSeccionImpresion =
+    !!pedido &&
+    (pedido.estado === "en_impresion" ||
+      pedido.estado === "en_cola" ||
+      (pedido.estado === "pendiente" && pedido.pago?.verificado));
+
   return (
     <BottomSheet
       ref={bottomSheetRef}
@@ -141,7 +144,6 @@ export function DetallePedidoModal({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Cabecera: Código e Indicador de cliente frecuente */}
           <View style={styles.modalTopRow}>
             <View style={styles.codigoBadge}>
               <Ionicons
@@ -176,7 +178,6 @@ export function DetallePedidoModal({
             )}
           </View>
 
-          {/* Nombre de la pieza e icono del modelo 3D */}
           <View style={styles.piezaRow}>
             <Ionicons name="cube-outline" size={20} color={theme?.primary} />
             <Text style={[styles.modalPieza, { color: theme?.textPrimary }]}>
@@ -184,7 +185,6 @@ export function DetallePedidoModal({
             </Text>
           </View>
 
-          {/* Fecha límite de entrega */}
           <View style={styles.fechaRow}>
             <Ionicons
               name="calendar-clear-outline"
@@ -215,7 +215,9 @@ export function DetallePedidoModal({
             theme={theme}
             pedido={pedido}
             qrPagoUrl={contacto.qrPagoUrl}
-            onVerificarPago={() => onVerificarPago(pedido)}
+            onVerificarPago={(montoPersonalizado) =>
+              onVerificarPago(pedido, montoPersonalizado)
+            }
             onEntregaConfirmada={async () => {
               bottomSheetRef.current?.close();
               onClose();
@@ -226,7 +228,7 @@ export function DetallePedidoModal({
             cargandoConfirmacion={cargandoConfirmacion}
           />
 
-          {pedido.estado === "en_impresion" && (
+          {mostrarSeccionImpresion && (
             <SeccionPedidoEnImpresion
               theme={theme}
               pedido={pedido}

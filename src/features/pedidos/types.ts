@@ -5,6 +5,7 @@
 export type EstadoPedido =
   | "cancelado"
   | "pendiente"
+  | "en_cola"
   | "en_impresion"
   | "listo"
   | "entregado";
@@ -35,7 +36,14 @@ export interface IntentoImpresion {
 }
 
 export interface ImpresionInfo {
+  // 🔧 FIX: antes no existía este campo. useImpresionPedido intentaba
+  // reconstruirlo leyendo relaciones crudas (pedido.cotizaciones...,
+  // pedido.pedido_impresion_intentos...) que el mapper NO copia al objeto
+  // Pedido final. Resultado: impresoraId siempre undefined y por lo tanto
+  // nunca se podía detectar/consultar qué otro pedido ocupa la impresora.
+  impresoraId: string | null;
   impresoraNombre: string | null;
+  impresoraEstado: string | null;
   filamentoMaterial: string | null;
   filamentoColor: string | null;
   unidadesPieza: number;
@@ -62,6 +70,7 @@ export interface ImpresoraRelacionRow {
   id: string;
   modelo: string | null;
   marca: string | null;
+  estado: string | null;
 }
 
 export interface FilamentoRelacionRow {
@@ -152,7 +161,7 @@ export interface PedidoRow {
   envio_costo: number | null;
   envio_tracking: string | null;
   envio_direccion: string | null;
-  envio_ubicacion_url: string | null; // ← Añadido correctamente
+  envio_ubicacion_url: string | null;
 
   foto_final_url: string | null;
   created_at: string;
@@ -221,7 +230,7 @@ export interface Pedido {
     costo: number;
     tracking: string;
     envioDireccion: string;
-    ubicacionUrl: string | null; // ← Añadido correctamente
+    ubicacionUrl: string | null;
     checklist: ChecklistItem[];
   };
   fotoFinalUrl: string | null;

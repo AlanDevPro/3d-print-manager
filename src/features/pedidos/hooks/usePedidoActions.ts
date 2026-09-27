@@ -67,7 +67,7 @@ export function usePedidoActions(
   );
 
   const confirmarVerificacionPago = useCallback(
-    async (pedido: Pedido) => {
+    async (pedido: Pedido, montoPersonalizado?: number) => {
       if (pedido.pago.verificado) return;
 
       // ── Validación previa: no se puede verificar sin comprobante cuando
@@ -83,6 +83,16 @@ export function usePedidoActions(
         return;
       }
 
+      if (
+        montoPersonalizado !== undefined &&
+        (isNaN(montoPersonalizado) || montoPersonalizado <= 0)
+      ) {
+        const msg = "Ingrese un monto válido mayor a 0.";
+        setErrorAccion(msg);
+        Alert.alert("Error", msg);
+        return;
+      }
+
       const estadoAnterior = pedido.estado;
       const pagoAnterior = pedido.pago;
       const checklistAnterior = pedido.envio.checklist;
@@ -90,11 +100,13 @@ export function usePedidoActions(
 
       // 🟢 Ramifica según el tipo real del pago que se está verificando
       const esPagoTotal = pedido.pago.tipo === "pago_final";
-      const montoOptimista = esPagoTotal
-        ? pedido.pago.total
-        : Math.round(
-            pedido.pago.total * (pedido.pago.anticipoPorcentaje / 100) * 100,
-          ) / 100;
+      const montoOptimista =
+        montoPersonalizado ??
+        (esPagoTotal
+          ? pedido.pago.total
+          : Math.round(
+              pedido.pago.total * (pedido.pago.anticipoPorcentaje / 100) * 100,
+            ) / 100);
 
       const estadoPagoOptimista: EstadoPago = esPagoTotal
         ? "pagado"
@@ -129,6 +141,7 @@ export function usePedidoActions(
           pedido.id,
           pedido.pago.metodo,
           comprobanteUrlAEliminar,
+          montoPersonalizado,
         );
 
         await recargar();

@@ -19,7 +19,6 @@ function elegirIntentoRelevante(
   const pendiente = intentos.find((i) => i.resultado === "pendiente");
   if (pendiente) return pendiente;
 
-  // Sin intento activo: mostrar el más reciente (completado o fallido).
   return [...intentos].sort((a, b) => {
     const fechaA = new Date(a.created_at ?? a.iniciado_at ?? 0).getTime();
     const fechaB = new Date(b.created_at ?? b.iniciado_at ?? 0).getTime();
@@ -32,7 +31,6 @@ function extraerImagenesCotizacion(row: PedidoRow): string[] {
   const urls = items
     .map((item) => (item as any).imagen_url as string | null)
     .filter((url): url is string => Boolean(url));
-  // sin duplicados
   return Array.from(new Set(urls));
 }
 
@@ -55,7 +53,6 @@ export function mapPedidoFromDb(row: PedidoRow): Pedido {
       ? Number(row.pago_monto_cobrado)
       : totalPagadoCalculado;
 
-  // ── Datos reales de impresión: piezas de la cotización + intento actual ──
   const items = row.cotizaciones?.cotizacion_items ?? [];
   const primerItem = items[0] ?? null;
 
@@ -108,8 +105,16 @@ export function mapPedidoFromDb(row: PedidoRow): Pedido {
         .trim() || null
     : null;
 
+  const impresoraEstado = impresoraRef?.estado ?? null;
+
   const impresion: ImpresionInfo = {
+    // 🔧 FIX PRINCIPAL: antes este campo no existía. Sin él,
+    // useImpresionPedido no tenía forma real de saber a qué impresora
+    // pertenece este pedido, y por lo tanto nunca podía buscar quién más
+    // la está usando.
+    impresoraId: impresoraRef?.id ?? null,
     impresoraNombre,
+    impresoraEstado,
     filamentoMaterial: filamentoRef?.material ?? null,
     filamentoColor: filamentoRef?.color ?? null,
     unidadesPieza,

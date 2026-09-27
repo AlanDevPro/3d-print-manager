@@ -12,9 +12,8 @@ import {
 
 const BUCKET_COMPROBANTES = "empresa-assets";
 
-// ── Tipos para reportar el resultado de la limpieza de comprobantes ──────
 export interface ResultadoEliminacionComprobante {
-  intentoEliminacion: boolean; // Había una URL para intentar borrar
+  intentoEliminacion: boolean;
   eliminadoDeStorage: boolean;
   eliminadoDeBD: boolean;
   rutaStorage: string | null;
@@ -26,7 +25,6 @@ export interface ResultadoVerificacionPago {
   comprobante: ResultadoEliminacionComprobante;
 }
 
-// ── Helper: qué métodos exigen comprobante subido por el cliente ─────────
 export function metodoRequiereComprobante(
   metodo?: MetodoPago | string | null,
 ): boolean {
@@ -35,7 +33,6 @@ export function metodoRequiereComprobante(
   return m.includes("qr") || m.includes("transferencia");
 }
 
-// ── Consultas SELECT integradas ──────────────────────────────────────────
 export const SELECT_PEDIDO_IMPRESION = `
   fecha_inicio_impresion, fecha_estimada_listo, horas_impresion_estimadas,
   cotizaciones (
@@ -43,24 +40,23 @@ export const SELECT_PEDIDO_IMPRESION = `
     imagen_referencia_url,
     cotizacion_items (
       id, peso_gramos, tiempo_impresion_horas, cantidad, imagen_url,
-      impresoras ( id, modelo, marca ),
+      impresoras ( id, modelo, marca, estado ),
       filamentos ( id, material, color )
     )
   ),
   pedido_impresion_intentos (
     id, gramos_planificados, horas_planificadas, gramos_reales,
     horas_reales, resultado, iniciado_at, finalizado_at, created_at,
-    impresoras ( id, modelo, marca ),
+    impresoras ( id, modelo, marca, estado ),
     filamentos ( id, material, color )
   )
 `;
 
-// ⚠️ INCLUYE 'envio_ubicacion_url' PARA OBTENER LA UBICACIÓN GPS EXACTA DEL PEDIDO
 export const SELECT_PEDIDO_COMPLETO = `
   id, empresa_id, creado_por, cotizacion_id, cliente_id, producto_id, codigo_pedido,
   pieza_descripcion, estado, fecha_entrega,
   pago_total, pago_anticipo_pct, pago_monto_cobrado, pago_estado,
-  envio_tipo, envio_costo, envio_tracking, envio_direccion,envio_ubicacion_url,
+  envio_tipo, envio_costo, envio_tracking, envio_direccion, envio_ubicacion_url,
   foto_final_url, created_at, updated_at,
   clientes ( id, nombre, telefono, direccion, notas ),
   pedido_checklist_items ( id, pedido_id, label, hecho, orden ),
@@ -76,7 +72,11 @@ export async function fetchPedidos(empresaId: string): Promise<PedidoRow[]> {
     .from("pedidos")
     .select(SELECT_PEDIDO_COMPLETO)
     .eq("empresa_id", empresaId)
-    .order("fecha_entrega", { ascending: true, nullsFirst: false });
+    .order("fecha_entrega", { ascending: true, nullsFirst: false })
+    .order("created_at", {
+      foreignTable: "pedido_impresion_intentos",
+      ascending: false,
+    });
 
   if (error) throw error;
 
@@ -115,7 +115,6 @@ async function attachClienteRecurrente(
   }
 }
 
-// ── Servicios específicos de Impresión y Empresa ─────────────────────────
 export async function fetchImpresionInfo(pedidoId: string) {
   const { data, error } = await supabase
     .from("pedidos")
@@ -125,6 +124,36 @@ export async function fetchImpresionInfo(pedidoId: string) {
 
   if (error) throw error;
   return data;
+}
+
+// NUEVO: Busca qué pedido está activo imprimiendo en una impresora específica
+export async function fetchPedidoActivoPorImpresora(
+  impresoraId: string,
+): Promise<PedidoRow | null> {
+  if (!impresoraId) return null;
+
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(SELECT_PEDIDO_COMPLETO)
+    .eq("estado", "en_impresion")
+    .order("created_at", {
+      foreignTable: "pedido_impresion_intentos",
+      ascending: false,
+    });
+
+  if (error || !data) return null;
+
+  const rows = data as unknown as PedidoRow[];
+  const pedidoActivo = rows.find((p: any) => {
+    const itemImpresoraId =
+      p.cotizaciones?.cotizacion_items?.[0]?.impresoras?.id;
+    const intentoImpresoraId = p.pedido_impresion_intentos?.[0]?.impresoras?.id;
+    return (
+      itemImpresoraId === impresoraId || intentoImpresoraId === impresoraId
+    );
+  });
+
+  return pedidoActivo || null;
 }
 
 export async function fetchEmpresaContacto(empresaId: string) {
@@ -150,7 +179,6 @@ export async function fetchEmpresaContacto(empresaId: string) {
   };
 }
 
-// ── Procedimientos Almacenados (RPCs) de Flujo de Producción ────────────
 export async function iniciarImpresionPedido(pedidoId: string) {
   const { data, error } = await supabase.rpc("iniciar_impresion_pedido", {
     p_pedido_id: pedidoId,
@@ -200,7 +228,6 @@ export async function confirmarEntregaPedido(
     throw new Error(`No se pudo confirmar la entrega: ${error.message}`);
 }
 
-// ── Estado y Pagos ───────────────────────────────────────────────────────
 export async function actualizarEstadoPedido(
   pedidoId: string,
   nuevoEstado: EstadoPedido,
@@ -243,15 +270,9 @@ export async function marcarPedidoComoPagado(
   saldoPendiente: number,
   metodo: MetodoPago,
 ): Promise<ResultadoVerificacionPago | void> {
-  if (saldoPendiente <= 0) {
-    console.warn(
-      `[marcarPedidoComoPagado] El pedido ${pedidoId} ya no tiene saldo pendiente por pagar (${saldoPendiente}).`,
-    );
-    return;
-  }
+  if (saldoPendiente <= 0) return;
 
   const tipo: TipoPago = "pago_final";
-
   await registrarPagoPedido({ pedidoId, monto: saldoPendiente, metodo, tipo });
   return await verificarPagoPedido(pedidoId, metodo);
 }
@@ -288,18 +309,7 @@ export async function eliminarComprobantePago(
       .from(BUCKET_COMPROBANTES)
       .remove([resultado.rutaStorage]);
 
-    if (errorStorage) {
-      resultado.errorStorage = errorStorage.message;
-      console.warn(
-        `[eliminarComprobantePago] Falló el borrado en storage (ruta: ${resultado.rutaStorage}):`,
-        errorStorage.message,
-      );
-    } else {
-      resultado.eliminadoDeStorage = true;
-    }
-  } else {
-    resultado.errorStorage = `No se pudo extraer la ruta de storage desde la URL: ${comprobanteUrl}`;
-    console.warn("[eliminarComprobantePago]", resultado.errorStorage);
+    if (!errorStorage) resultado.eliminadoDeStorage = true;
   }
 
   const { error: errorDb, data: filasActualizadas } = await supabase
@@ -309,17 +319,7 @@ export async function eliminarComprobantePago(
     .eq("comprobante_url", comprobanteUrl)
     .select("id");
 
-  if (errorDb) {
-    resultado.errorBD = errorDb.message;
-    console.warn(
-      "[eliminarComprobantePago] Falló la limpieza de comprobante_url en BD:",
-      errorDb.message,
-    );
-  } else if (!filasActualizadas || filasActualizadas.length === 0) {
-    resultado.errorBD =
-      "No se encontró ninguna fila en pedido_pagos con ese comprobante_url para limpiar.";
-    console.warn("[eliminarComprobantePago]", resultado.errorBD);
-  } else {
+  if (!errorDb && filasActualizadas && filasActualizadas.length > 0) {
     resultado.eliminadoDeBD = true;
   }
 
@@ -330,37 +330,17 @@ export async function verificarPagoPedido(
   pedidoId: string,
   metodo?: MetodoPago | string | null,
   comprobanteUrl?: string | null,
+  montoPersonalizado?: number,
 ): Promise<ResultadoVerificacionPago> {
-  if (!pedidoId) {
-    throw new Error("El ID del pedido es requerido para verificar el pago.");
-  }
-
-  if (metodoRequiereComprobante(metodo) && !comprobanteUrl) {
-    throw new Error(
-      "No se puede verificar este pago: el método requiere un comprobante y todavía no existe ninguna imagen subida por el cliente.",
-    );
-  }
+  if (!pedidoId) throw new Error("El ID del pedido es requerido.");
 
   const { error } = await supabase.rpc("verificar_pago_pedido", {
     p_pedido_id: pedidoId,
+    p_monto_personalizado: montoPersonalizado ?? null,
   });
 
-  if (error) {
-    throw new Error(`Error al verificar el pago: ${error.message}`);
-  }
-
+  if (error) throw new Error(`Error al verificar el pago: ${error.message}`);
   const comprobante = await eliminarComprobantePago(pedidoId, comprobanteUrl);
-
-  if (
-    comprobante.intentoEliminacion &&
-    (!comprobante.eliminadoDeStorage || !comprobante.eliminadoDeBD)
-  ) {
-    console.warn(
-      `[verificarPagoPedido] ⚠️ Pedido ${pedidoId}: el pago se verificó pero el comprobante NO se eliminó correctamente.`,
-      comprobante,
-    );
-  }
-
   return { comprobante };
 }
 
@@ -387,7 +367,6 @@ export async function registrarEventoPedido(
   if (error) throw error;
 }
 
-// ── Suscripción Realtime optimizada con control de AppState ────────────
 export function suscribirCambiosPedidos(
   empresaId: string,
   onChange: () => void,
@@ -398,9 +377,7 @@ export function suscribirCambiosPedidos(
   let channel: ReturnType<typeof supabase.channel> | null = null;
 
   const crearCanal = () => {
-    if (channel) {
-      supabase.removeChannel(channel);
-    }
+    if (channel) supabase.removeChannel(channel);
 
     channel = supabase
       .channel(`pedidos-realtime-${empresaId}`)
@@ -446,24 +423,20 @@ export function suscribirCambiosPedidos(
       )
       .on(
         "postgres_changes",
+        { event: "*", schema: "public", table: "pedido_impresion_intentos" },
+        onChange,
+      )
+      .on(
+        "postgres_changes",
         {
           event: "*",
           schema: "public",
-          table: "pedido_impresion_intentos",
+          table: "impresoras",
+          filter: filtroEmpresa,
         },
         onChange,
       )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          console.log(`[Realtime] Conectado a pedidos-realtime-${empresaId}`);
-        }
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.log(
-            `[Realtime] Canal experimentó un fallo de transporte (${status}), reconectando y forzando refetch...`,
-          );
-          onChange();
-        }
-      });
+      .subscribe();
   };
 
   crearCanal();
@@ -485,9 +458,6 @@ export function suscribirCambiosPedidos(
 
   return () => {
     appStateSubscription.remove();
-    if (channel) {
-      supabase.removeChannel(channel);
-      channel = null;
-    }
+    if (channel) supabase.removeChannel(channel);
   };
 }

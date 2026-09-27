@@ -1,19 +1,32 @@
-// src/features/pedidos/hooks/useImpresionPedido.ts
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import {
   fallarImpresionPedido,
+  fetchPedidoActivoPorImpresora,
   finalizarImpresionPedido,
   iniciarImpresionPedido,
 } from "../services/pedidosService";
 import { Pedido } from "../types";
 
+export interface InfoPedidoOcupante {
+  pieza: string;
+  impresoraNombre: string | null;
+  filamentoMaterial: string | null;
+  filamentoColor: string | null;
+  gramosTotales: number;
+  horasTotales: number;
+  gramosActuales: number;
+  horasActuales: number;
+  progreso: number;
+}
+
 interface UseImpresionPedidoResult {
-  progreso: number; // 0 a 1
+  progreso: number;
   gramosActuales: number;
   horasActuales: number;
   imprimiendo: boolean;
+  impresoraOcupadaPorOtro: boolean;
+  pedidoOcupante: InfoPedidoOcupante | null;
   cargando: boolean;
   iniciar: () => Promise<void>;
   marcarFallida: () => Promise<void>;
@@ -25,22 +38,15 @@ export function useImpresionPedido(
 ): UseImpresionPedidoResult {
   const [progreso, setProgreso] = useState(0);
   const [cargando, setCargando] = useState(false);
+  const [pedidoOcupante, setPedidoOcupante] =
+    useState<InfoPedidoOcupante | null>(null);
 
-  // Override local: refleja de inmediato el resultado de "iniciar" o
-  // "marcarFallida" en la UI (botón, barra de progreso) sin depender de que
-  // el `pedido` recibido por props ya haya sido refrescado por el padre.
-  // Se limpia automáticamente en cuanto cambia el dato "real" (fecha de
-  // inicio / estado del pedido), momento en el que volvemos a confiar
-  // únicamente en el prop.
   const [overrideImprimiendo, setOverrideImprimiendo] = useState<
     boolean | null
   >(null);
-
   const finalizadoRef = useRef(false);
 
-  // Acceso seguro a 'impresion' mediante encadenamiento opcional
   const impresion = pedido?.impresion;
-
   const inicio = impresion?.fechaInicioImpresion;
   const horasPlanificadas =
     impresion?.intentoActual?.horasPlanificadas ??
@@ -54,8 +60,88 @@ export function useImpresionPedido(
   const imprimiendoReal = Boolean(inicio) && pedido?.estado === "en_impresion";
   const imprimiendo = overrideImprimiendo ?? imprimiendoReal;
 
-  // En cuanto llega un pedido "fresco" (cambió la fecha de inicio o el
-  // estado), soltamos el override: ya podemos confiar de nuevo en el prop.
+  // 🔧 FIX 1: el string comparado tenía un typo ("impresiendo") que nunca
+  // podía coincidir con el valor real guardado en Supabase ("imprimiendo"),
+  // así que impresoraOcupadaPorOtro siempre era false.
+  const impresoraOcupadaPorOtro =
+    !imprimiendo && impresion?.impresoraEstado === "imprimiendo";
+
+  // 🔧 FIX 2: antes se intentaba reconstruir el id desde relaciones crudas
+  // que el Pedido mapeado no tiene (pedido.cotizaciones, pedido_impresion_intentos
+  // no existen en el objeto Pedido de la app). Ahora se usa directamente el
+  // campo que el mapper ya resuelve correctamente.
+  const impresoraId = impresion?.impresoraId ?? null;
+
+  useEffect(() => {
+    let isMounted = true;
+    if (!impresoraOcupadaPorOtro || !impresoraId) {
+      setPedidoOcupante(null);
+      return;
+    }
+
+    const cargarOcupante = async () => {
+      try {
+        const row = await fetchPedidoActivoPorImpresora(impresoraId);
+        if (!row || !isMounted) return;
+
+        const pieza = row.pieza_descripcion || "Pieza sin nombre";
+        const itemCot = row.cotizaciones?.cotizacion_items?.[0];
+        const intentoActivo = row.pedido_impresion_intentos?.[0];
+
+        const filamentoMaterial =
+          intentoActivo?.filamentos?.material ??
+          itemCot?.filamentos?.material ??
+          null;
+        const filamentoColor =
+          intentoActivo?.filamentos?.color ??
+          itemCot?.filamentos?.color ??
+          null;
+        const gramosTotales =
+          intentoActivo?.gramos_planificados ?? itemCot?.peso_gramos ?? 0;
+        const horasTotales =
+          intentoActivo?.horas_planificadas ??
+          itemCot?.tiempo_impresion_horas ??
+          0;
+        const impresoraNombre =
+          intentoActivo?.impresoras?.modelo ??
+          itemCot?.impresoras?.modelo ??
+          impresion?.impresoraNombre ??
+          "Impresora";
+        const inicioImpresion =
+          row.fecha_inicio_impresion || intentoActivo?.iniciado_at;
+
+        let prog = 0;
+        if (inicioImpresion && horasTotales > 0) {
+          const inicioMs = new Date(inicioImpresion).getTime();
+          const totalMs = horasTotales * 60 * 60 * 1000;
+          const transcurridoMs = Date.now() - inicioMs;
+          prog = Math.min(1, Math.max(0, transcurridoMs / totalMs));
+        }
+
+        setPedidoOcupante({
+          pieza,
+          impresoraNombre,
+          filamentoMaterial,
+          filamentoColor,
+          gramosTotales,
+          horasTotales,
+          gramosActuales: Math.round(gramosTotales * prog * 10) / 10,
+          horasActuales: Math.round(horasTotales * prog * 100) / 100,
+          progreso: prog,
+        });
+      } catch (e) {
+        console.warn("Error al cargar pedido ocupante:", e);
+      }
+    };
+
+    cargarOcupante();
+    const interval = setInterval(cargarOcupante, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [impresoraOcupadaPorOtro, impresoraId, impresion?.impresoraNombre]);
+
   useEffect(() => {
     setOverrideImprimiendo(null);
   }, [inicio, pedido?.estado]);
@@ -79,9 +165,6 @@ export function useImpresionPedido(
         finalizadoRef.current = true;
         try {
           await finalizarImpresionPedido(pedido.id);
-          // Dejamos de "imprimir" de inmediato: evita que la barra siga
-          // avanzando o que el botón quede desincronizado mientras llega
-          // el pedido recargado.
           setOverrideImprimiendo(false);
           await onCambio();
         } catch (e: any) {
@@ -104,7 +187,6 @@ export function useImpresionPedido(
     try {
       setCargando(true);
       await iniciarImpresionPedido(pedido.id);
-      // Ya existe un intento en curso en el backend: reflejarlo de una vez.
       setOverrideImprimiendo(true);
       await onCambio();
       Alert.alert("Impresión iniciada", "Se inició nuevamente la impresión.");
@@ -116,10 +198,6 @@ export function useImpresionPedido(
   }, [pedido, onCambio, cargando]);
 
   const marcarFallida = useCallback(async () => {
-    // Guard adicional: si ya no hay una impresión en curso (según lo que
-    // la propia UI está mostrando) no dejamos disparar el RPC de nuevo,
-    // que es justo lo que producía el error "no hay un intento de
-    // impresión en progreso para este pedido" al tocar el botón dos veces.
     if (!pedido || cargando || !imprimiendo) return;
 
     const gramosReales = Math.round(gramosPlanificados * progreso * 100) / 100;
@@ -127,7 +205,7 @@ export function useImpresionPedido(
 
     Alert.alert(
       "Confirmar fallo de impresión",
-      `Se descontarán aproximadamente ${gramosReales} g de filamento y ${horasReales} hrs de uso de impresora (consumo hasta el momento del fallo). ¿Continuar?`,
+      `Se descontarán aproximadamente ${gramosReales} g de filamento y ${horasReales} hrs de uso. ¿Continuar?`,
       [
         { text: "Cancelar", style: "cancel" },
         {
@@ -137,14 +215,11 @@ export function useImpresionPedido(
             try {
               setCargando(true);
               await fallarImpresionPedido(pedido.id, gramosReales, horasReales);
-              // Cambiamos el botón y detenemos la barra de progreso de
-              // inmediato, sin esperar a que el pedido recargado llegue
-              // por props.
               setOverrideImprimiendo(false);
               await onCambio();
               Alert.alert(
                 "Impresión detenida",
-                "Se registró el fallo y se descontó el material consumido hasta el momento.",
+                "Se registró el fallo correctamente.",
               );
             } catch (e: any) {
               Alert.alert(
@@ -175,6 +250,8 @@ export function useImpresionPedido(
     gramosActuales: Math.round(gramosPlanificados * progresoEfectivo * 10) / 10,
     horasActuales: Math.round(horasPlanificadas * progresoEfectivo * 100) / 100,
     imprimiendo,
+    impresoraOcupadaPorOtro,
+    pedidoOcupante,
     cargando,
     iniciar,
     marcarFallida,
