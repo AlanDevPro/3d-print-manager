@@ -9,9 +9,9 @@ import { PaginacionNumerica } from "@/features/finanzas/components/Paginacionnum
 import { WeekDaySelector } from "@/features/finanzas/components/Weekdayselector";
 import { Periodo } from "../types";
 
-import { usePaginacion } from "../hooks/Usepaginacion";
 import { useMovimientosPorMes } from "../hooks/useMovimientosPorMes";
 import { useMovimientosPorSemana } from "../hooks/useMovimientosPorSemana";
+import { usePaginacion } from "../hooks/usePaginacion";
 
 import { diaDelMesDeFecha, esMismaFechaIso } from "../utils/fechasComparacion";
 import {
