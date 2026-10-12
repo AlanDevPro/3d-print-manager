@@ -1,50 +1,49 @@
 // src/features/cotizacion/components/forms/sections/MaterialSelector.tsx
+//
+// 🆕 Ahora vive DENTRO de PiezaCamposForm (uno por pieza), en vez de ser un
+// paso global del formulario. Recibe el catálogo completo `materiales` y el
+// peso de ESA pieza (`pesoPiezaGramos`); filtra el stock disponible con
+// `obtenerMaterialesDisponiblesParaPeso`.
+
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
-import { SeccionBloqueadaCard } from "@/components/ui/SeccionBloqueadaCard";
-import { SeccionErroresInline } from "@/components/ui/SeccionErroresInline";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import type { MaterialItem } from "@/features/cotizacion/types/formTypes";
 import {
-    obtenerStockGramos,
-    type ErrorCampo,
+  obtenerMaterialesDisponiblesParaPeso,
+  obtenerStockGramos,
 } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";
 import { useTheme } from "@/hooks/useTheme";
 
 interface MaterialSelectorProps {
-  /** Materiales que ya pasaron el filtro de stock (calculado en la validación) */
-  materialesDisponibles: MaterialItem[];
+  /** Catálogo completo de materiales de la empresa */
+  materiales: MaterialItem[];
   filamentoId?: string;
   onSeleccionar: (id: string) => void;
-  pesoTotalRequerido: number;
-  pesoMinimoConMargen: number;
-  bloqueado: boolean;
-  bloqueadoPor?: string;
-  erroresBloqueantes: ErrorCampo[];
-  errores: ErrorCampo[];
-  completo: boolean;
+  /** Peso en gramos de ESTA pieza (no el total de la cotización) */
+  pesoPiezaGramos: number;
+  disabled?: boolean;
 }
 
 export function MaterialSelector({
-  materialesDisponibles,
+  materiales,
   filamentoId,
   onSeleccionar,
-  pesoTotalRequerido,
-  pesoMinimoConMargen,
-  bloqueado,
-  bloqueadoPor,
-  erroresBloqueantes,
-  errores,
-  completo,
+  pesoPiezaGramos,
+  disabled = false,
 }: MaterialSelectorProps) {
   const { theme } = useTheme();
 
+  const materialesDisponibles = useMemo(
+    () => obtenerMaterialesDisponiblesParaPeso(materiales, pesoPiezaGramos),
+    [materiales, pesoPiezaGramos],
+  );
+
   const materialesAgrupados = useMemo(() => {
     if (materialesDisponibles.length === 0) return {};
-
     return materialesDisponibles.reduce<Record<string, MaterialItem[]>>(
       (acc, mat: any) => {
         const tipo = (mat.tipo_material || mat.material || "Otros")
@@ -62,7 +61,6 @@ export function MaterialSelector({
     () => Object.keys(materialesAgrupados),
     [materialesAgrupados],
   );
-
   const [categoriaActiva, setCategoriaActiva] = useState<string | null>(null);
 
   useEffect(() => {
@@ -76,7 +74,6 @@ export function MaterialSelector({
     }
   }, [categorias, categoriaActiva, materialesAgrupados]);
 
-  // Sincronizar la categoría con el filamento ya seleccionado
   useEffect(() => {
     if (!filamentoId) return;
     const sel: any = materialesDisponibles.find((m) => m.id === filamentoId);
@@ -87,33 +84,38 @@ export function MaterialSelector({
     setCategoriaActiva(tipo);
   }, [filamentoId, materialesDisponibles]);
 
-  /* ---------- Estado bloqueado (piezas incompletas) ---------- */
-  if (bloqueado) {
+  if (disabled) {
     return (
-      <SeccionBloqueadaCard
-        numeroPaso={2}
-        tituloSeccion="Material / Filamento"
-        bloqueadoPor={bloqueadoPor}
-        errores={erroresBloqueantes}
-        icono="cube-outline"
-      />
+      <View style={styles.container}>
+        <View style={styles.labelGroup}>
+          <Ionicons name="cube-outline" size={16} color={theme.textSecondary} />
+          <Text style={[styles.label, { color: theme.textSecondary }]}>
+            Material / Filamento
+          </Text>
+        </View>
+        <Text style={[styles.hintDisabled, { color: theme.textSecondary }]}>
+          Ingresa el peso de la pieza para ver los materiales con stock
+          disponible.
+        </Text>
+      </View>
     );
   }
 
-  /* ---------- Sin stock suficiente ---------- */
+  const pesoMinimoConMargen = pesoPiezaGramos > 0 ? pesoPiezaGramos + 50 : 0;
+
   if (materialesDisponibles.length === 0) {
     return (
       <View style={styles.container}>
         <View style={styles.labelGroup}>
           <Ionicons name="cube-outline" size={16} color={theme.danger} />
           <Text style={[styles.label, { color: theme.danger }]}>
-            2. Material / Filamento
+            Material / Filamento
           </Text>
         </View>
         <EmptyStateCard
           icon="alert-circle-outline"
           title="Sin filamentos con stock suficiente"
-          description={`El peso total requerido es de ${pesoTotalRequerido}g (+50g de margen = ${pesoMinimoConMargen}g necesarios). No hay bobinas en el inventario con esa cantidad disponible.`}
+          description={`Esta pieza requiere ${pesoPiezaGramos}g (+50g de margen = ${pesoMinimoConMargen}g). No hay bobinas con esa cantidad disponible.`}
           actionIcon="warning-outline"
           actionText="Revisa el inventario de materiales"
         />
@@ -128,22 +130,6 @@ export function MaterialSelector({
   return (
     <View style={styles.container}>
       <View style={styles.labelGroup}>
-        <View
-          style={[
-            styles.stepBubble,
-            {
-              backgroundColor: completo
-                ? "rgba(22, 163, 74, 0.15)"
-                : `${theme.primary}1F`,
-            },
-          ]}
-        >
-          {completo ? (
-            <Ionicons name="checkmark" size={13} color="#16A34A" />
-          ) : (
-            <Text style={[styles.stepNumber, { color: theme.primary }]}>2</Text>
-          )}
-        </View>
         <Ionicons name="cube-outline" size={16} color={theme.primary} />
         <Text style={[styles.label, { color: theme.textPrimary }]}>
           Material / Filamento
@@ -153,20 +139,14 @@ export function MaterialSelector({
       <View style={styles.hintRow}>
         <Ionicons name="scale-outline" size={13} color={theme.textSecondary} />
         <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-          Requerido: {pesoTotalRequerido}g + 50g de margen ={" "}
-          {pesoMinimoConMargen}g
+          Requerido: {pesoPiezaGramos}g + 50g de margen = {pesoMinimoConMargen}g
         </Text>
       </View>
-
-      <Text style={[styles.stepCaption, { color: theme.textSecondary }]}>
-        2.1 Tipo de material
-      </Text>
 
       <View style={styles.categoriesRow}>
         {categorias.map((cat) => {
           const isSelected = categoriaActiva === cat;
           const cantidad = materialesAgrupados[cat].length;
-
           return (
             <Pressable
               key={cat}
@@ -220,27 +200,15 @@ export function MaterialSelector({
         <View
           style={[
             styles.colorsCard,
-            { backgroundColor: theme.bgSurface, borderColor: theme.border },
+            { backgroundColor: theme.bgPrimary, borderColor: theme.border },
           ]}
         >
-          <View style={styles.colorsHeader}>
-            <Ionicons
-              name="color-palette-outline"
-              size={15}
-              color={theme.primary}
-            />
-            <Text style={[styles.colorsTitle, { color: theme.textPrimary }]}>
-              2.2 Color / Variante de {categoriaActiva}
-            </Text>
-          </View>
-
           <View style={styles.chipsRow}>
             {coloresDisponibles.map((mat: any) => {
               const nombreMaterial =
                 mat.nombre ?? mat.material ?? mat.tipo_material ?? "Material";
               const displayLabel = mat.color ? mat.color : nombreMaterial;
               const stock = obtenerStockGramos(mat);
-
               return (
                 <SelectableChip
                   key={mat.id}
@@ -254,29 +222,19 @@ export function MaterialSelector({
           </View>
         </View>
       )}
-
-      <SeccionErroresInline errores={errores} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { marginVertical: 8 },
+  container: { marginTop: 12 },
   labelGroup: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
     marginBottom: 6,
   },
-  stepBubble: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepNumber: { fontSize: 11, fontWeight: "800" },
-  label: { fontSize: 14, fontWeight: "700" },
+  label: { fontSize: 13, fontWeight: "700" },
   hintRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -284,12 +242,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   hintText: { fontSize: 11.5, fontWeight: "500" },
-  stepCaption: { fontSize: 12, fontWeight: "600", marginBottom: 8 },
+  hintDisabled: { fontSize: 12, fontStyle: "italic" },
   categoriesRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   categoryTab: {
     flexDirection: "row",
@@ -304,12 +262,5 @@ const styles = StyleSheet.create({
   badgeCount: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 10 },
   badgeCountText: { fontSize: 10, fontWeight: "700" },
   colorsCard: { borderWidth: 1, borderRadius: 10, padding: 12 },
-  colorsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 10,
-  },
-  colorsTitle: { fontSize: 13, fontWeight: "600" },
   chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

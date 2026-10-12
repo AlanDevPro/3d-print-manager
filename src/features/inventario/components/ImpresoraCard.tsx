@@ -1,3 +1,4 @@
+// src/features/inventario/components/ImpresoraCard.tsx
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -10,16 +11,20 @@ type Props = {
   onPress: () => void;
 };
 
-
-
 export function ImpresoraCard({ theme, impresora, onPress }: Props) {
   const [imageError, setImageError] = useState(false);
-  const cfg = ESTADO_IMPRESORA_CFG[impresora.estado];
+
+  // 🛡️ Programación defensiva: Si el estado no existe en el diccionario o viene indefinido, asigna un valor por defecto seguro
+  const cfg = ESTADO_IMPRESORA_CFG[impresora.estado] || {
+    label: impresora.estado || "Desconocido",
+    color: "#6B7280",
+    icono: "alert-circle-outline",
+  };
 
   // Porcentaje de vida útil consumida
   const vidaUtilPct = Math.min(
     100,
-    Math.round((impresora.horasUsoTotal / impresora.vidaUtilHoras) * 100)
+    Math.round((impresora.horasUsoTotal / impresora.vidaUtilHoras) * 100),
   );
 
   const colorVida =
@@ -40,8 +45,8 @@ export function ImpresoraCard({ theme, impresora, onPress }: Props) {
             vidaUtilPct > 85
               ? "#EF444480"
               : theme.border
-              ? theme.border + "40"
-              : "#ffffff18",
+                ? theme.border + "40"
+                : "#ffffff18",
         },
       ]}
       activeOpacity={0.88}
@@ -96,10 +101,7 @@ export function ImpresoraCard({ theme, impresora, onPress }: Props) {
       {/* Footer Estilo Catálogo */}
       <View style={styles.footerContainer}>
         <View
-          style={[
-            styles.estadoBadge,
-            { backgroundColor: cfg.color + "1A" },
-          ]}
+          style={[styles.estadoBadge, { backgroundColor: cfg.color + "1A" }]}
         >
           <Ionicons name={cfg.icono} size={10} color={cfg.color} />
           <Text

@@ -22,4 +22,9 @@ export type PiezaFormState = {
   tiempo_impresion_horas: string;
   tiempo_impresion_minutos: string;
   foto_pieza: string;
+  filamento_id?: string;
+  tiene_accesorio?: string;
+  accesorio_nombre?: string;
+  accesorio_costo_unitario?: string;
+  accesorio_descripcion?: string;
 };

@@ -43,6 +43,8 @@ export function mapIngresoDesdeDB(row: any): IngresoUI {
     metodo: normalizarMetodo(row.metodo),
     fecha: formatearFecha(fechaISO),
     fechaISO,
+    creadoEn: row.created_at ?? null,
+    actualizadoEn: row.updated_at ?? null,
   };
 }
 
@@ -56,6 +58,8 @@ export function mapEgresoDesdeDB(row: any): EgresoUI {
     metodo: normalizarMetodo(row.metodo),
     fecha: formatearFecha(fechaISO),
     fechaISO,
+    creadoEn: row.created_at ?? null,
+    actualizadoEn: row.updated_at ?? null,
   };
 }
 

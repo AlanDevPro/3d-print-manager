@@ -13,7 +13,6 @@ import { useTheme } from "@/hooks/useTheme";
 
 import { ImpresoraSelector } from "./sections/ImpresoraSelector";
 import { MargenGananciaSelector } from "./sections/MargenGananciaSelector";
-import { MaterialSelector } from "./sections/MaterialSelector";
 import { PersonalizacionSwitch } from "./sections/PersonalizacionSwitch";
 import { PiezasSection } from "./sections/PiezasSection";
 import { RiesgoInput } from "./sections/RiesgoInput";
@@ -25,13 +24,18 @@ type CotizacionFormProps = Pick<
   | "piezas"
   | "piezaActivaId"
   | "updatePiezaField"
-  | "agregarPieza"
   | "eliminarPieza"
   | "seleccionarPieza"
+  | "agregarPiezaNueva"
+  | "agregarPiezaDesdeHistorial"
+  | "aplicarPiezaDeHistorial"
+  | "cancelarBusquedaHistorial"
+  | "piezasPendientesHistorial"
   | "impresoras"
   | "cargandoDatos"
   | "calculando"
   | "error"
+  | "empresaId"
 > & {
   materiales: MaterialItem[];
   reglasMargen?: ReglaMargen[];
@@ -46,13 +50,19 @@ export function CotizacionForm({
   piezas,
   piezaActivaId,
   updatePiezaField,
-  agregarPieza,
   eliminarPieza,
   seleccionarPieza,
+  agregarPiezaNueva,
+  agregarPiezaDesdeHistorial,
+  aplicarPiezaDeHistorial,
+  cancelarBusquedaHistorial,
+  piezasPendientesHistorial,
   impresoras = [],
   cargandoDatos,
   calculando,
   error,
+  empresaId,
+  materiales,
   reglasMargen = [],
   validacion,
   esPersonalizado,
@@ -71,20 +81,13 @@ export function CotizacionForm({
     );
   }
 
-  const {
-    pasosPorId,
-    pesoTotalGramos,
-    pesoMinimoConMargen,
-    materialesDisponibles,
-  } = validacion;
-
+  const { pasosPorId } = validacion;
   const pasosCompletos = validacion.pasos.filter((p) => p.completo).length;
   const totalPasos = validacion.pasos.length;
   const progreso = Math.round((pasosCompletos / totalPasos) * 100);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.bgPrimary }]}>
-      {/* Encabezado + progreso */}
       <View style={styles.headerRealtime}>
         <View style={styles.headerTitleGroup}>
           <Ionicons name="calculator-outline" size={22} color={theme.primary} />
@@ -119,32 +122,22 @@ export function CotizacionForm({
         piezas={piezas}
         piezaActivaId={piezaActivaId}
         updatePiezaField={updatePiezaField}
-        agregarPieza={agregarPieza}
         eliminarPieza={eliminarPieza}
         seleccionarPieza={seleccionarPieza}
+        agregarPiezaNueva={agregarPiezaNueva}
+        agregarPiezaDesdeHistorial={agregarPiezaDesdeHistorial}
+        aplicarPiezaDeHistorial={aplicarPiezaDeHistorial}
+        cancelarBusquedaHistorial={cancelarBusquedaHistorial}
+        piezasPendientesHistorial={piezasPendientesHistorial}
+        materiales={materiales}
+        empresaId={empresaId}
         errores={pasosPorId.piezas.errores}
         completo={pasosPorId.piezas.completo}
       />
 
       <View style={styles.sectionDivider} />
 
-      {/* 2. MATERIAL */}
-      <MaterialSelector
-        materialesDisponibles={materialesDisponibles}
-        filamentoId={form.filamento_id}
-        onSeleccionar={(id) => updateField("filamento_id", id)}
-        pesoTotalRequerido={pesoTotalGramos}
-        pesoMinimoConMargen={pesoMinimoConMargen}
-        bloqueado={pasosPorId.material.bloqueado}
-        bloqueadoPor={pasosPorId.material.bloqueadoPor}
-        erroresBloqueantes={pasosPorId.material.erroresBloqueantes}
-        errores={pasosPorId.material.errores}
-        completo={pasosPorId.material.completo}
-      />
-
-      <View style={styles.sectionDivider} />
-
-      {/* 3. IMPRESORA */}
+      {/* 2. IMPRESORA */}
       <ImpresoraSelector
         impresoras={impresoras as any}
         impresoraId={form.impresora_id}
@@ -158,7 +151,7 @@ export function CotizacionForm({
 
       <View style={styles.sectionDivider} />
 
-      {/* 4. RIESGO */}
+      {/* 3. RIESGO */}
       <RiesgoInput
         value={form.porcentaje_riesgo}
         onChangeText={(v) => updateField("porcentaje_riesgo", v)}
@@ -171,7 +164,7 @@ export function CotizacionForm({
 
       <View style={styles.sectionDivider} />
 
-      {/* 5. UTILIDAD */}
+      {/* 4. UTILIDAD */}
       <MargenGananciaSelector
         reglasMargen={reglasMargen}
         reglaMargenId={form.regla_margen_id}
@@ -192,7 +185,7 @@ export function CotizacionForm({
 
       <View style={styles.sectionDivider} />
 
-      {/* 6. PERSONALIZACIÓN */}
+      {/* 5. PERSONALIZACIÓN */}
       <PersonalizacionSwitch
         activo={esPersonalizado}
         precio={form.precio_personalizacion}

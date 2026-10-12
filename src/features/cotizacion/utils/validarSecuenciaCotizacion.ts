@@ -1,15 +1,16 @@
 // src/features/cotizacion/utils/validarSecuenciaCotizacion.ts
-import type {
-    MaterialItem,
-    PiezaFormState,
-    ReglaMargen,
-} from "@/features/cotizacion/types/formTypes";
+//
+// ⚠️ ACTUALIZADO: El material/filamento ya NO es un paso global de la cotización,
+// sino que se valida y selecciona de manera independiente dentro de cada pieza.
+// Se incluye también la validación robusta de accesorios opcionales por pieza.
 
-export const MARGEN_SEGURIDAD_GRAMOS = 50;
+import type { PiezaFormState } from "../types";
+import type { MaterialItem } from "../types/formTypes";
+
+export const MARGEN_STOCK_GRAMOS = 50;
 
 export type PasoCotizacionId =
   | "piezas"
-  | "material"
   | "impresora"
   | "riesgo"
   | "utilidad"
@@ -33,24 +34,6 @@ export interface PasoValidacion {
   erroresBloqueantes: ErrorCampo[];
 }
 
-export interface EntradaValidacion {
-  form: {
-    filamento_id?: string;
-    impresora_id?: string;
-    porcentaje_riesgo?: string;
-    margen_ganancia_pct?: string;
-    regla_margen_id?: string;
-    precio_personalizacion?: string;
-    nombre_cliente?: string;
-    telefono_cliente?: string;
-  };
-  piezas: PiezaFormState[];
-  materiales: MaterialItem[];
-  impresoras: { id: string; modelo?: string | null; marca?: string | null }[];
-  reglasMargen: ReglaMargen[];
-  esPersonalizado: boolean;
-}
-
 export interface ResultadoValidacionSecuencial {
   pasos: PasoValidacion[];
   pasosPorId: Record<PasoCotizacionId, PasoValidacion>;
@@ -58,21 +41,30 @@ export interface ResultadoValidacionSecuencial {
   pesoTotalGramos: number;
   pesoMinimoConMargen: number;
   cantidadTotal: number;
-  materialesDisponibles: MaterialItem[];
   erroresCliente: ErrorCampo[];
   clienteValido: boolean;
 }
 
-export const obtenerStockGramos = (mat: any): number => {
+export const obtenerStockGramos = (material: any): number => {
   const raw =
-    mat?.stock_gramos ??
-    mat?.gramos ??
-    mat?.gramos_disponibles ??
-    mat?.peso ??
-    null;
+    material?.stock_gramos ??
+    material?.stock_actual_gramos ??
+    material?.gramos ??
+    material?.stock ??
+    0;
   const n = Number(raw);
   return Number.isFinite(n) ? n : 0;
 };
+
+/** Materiales con stock suficiente para imprimir `pesoRequeridoGramos` (+margen de seguridad). */
+export function obtenerMaterialesDisponiblesParaPeso(
+  materiales: MaterialItem[],
+  pesoRequeridoGramos: number,
+): MaterialItem[] {
+  if (!pesoRequeridoGramos || pesoRequeridoGramos <= 0) return materiales;
+  const minimo = pesoRequeridoGramos + MARGEN_STOCK_GRAMOS;
+  return materiales.filter((m) => obtenerStockGramos(m) >= minimo);
+}
 
 const esNumeroValido = (v: unknown): boolean => {
   if (v === null || v === undefined) return false;
@@ -83,7 +75,7 @@ const esNumeroValido = (v: unknown): boolean => {
 };
 
 /* ------------------------------------------------------------------ */
-/* PASO 1 — PIEZAS                                                     */
+/* PASO 1 — PIEZAS (Incluye validación de material y accesorios individual) */
 /* ------------------------------------------------------------------ */
 const validarPiezas = (piezas: PiezaFormState[]): ErrorCampo[] => {
   const errores: ErrorCampo[] = [];
@@ -146,55 +138,46 @@ const validarPiezas = (piezas: PiezaFormState[]): ErrorCampo[] => {
         mensaje: `${etiqueta}: falta la foto de la pieza.`,
       });
     }
+
+    // 🎨 Validación de filamento específico por pieza
+    if (!p.filamento_id || p.filamento_id.trim().length === 0) {
+      errores.push({
+        campo: `pieza_${index}_filamento`,
+        mensaje: `${etiqueta}: selecciona el filamento o material a utilizar.`,
+      });
+    }
+
+    // 🔩 Validación condicional de accesorios opcionales
+    if (p.tiene_accesorio === "true") {
+      if (!p.accesorio_nombre || p.accesorio_nombre.trim().length === 0) {
+        errores.push({
+          campo: `pieza_${index}_accesorio_nombre`,
+          mensaje: `${etiqueta}: ingresa el nombre del accesorio.`,
+        });
+      }
+      const costoAcc = parseFloat(p.accesorio_costo_unitario);
+      if (
+        !esNumeroValido(p.accesorio_costo_unitario) ||
+        isNaN(costoAcc) ||
+        costoAcc <= 0
+      ) {
+        errores.push({
+          campo: `pieza_${index}_accesorio_costo`,
+          mensaje: `${etiqueta}: el costo unitario del accesorio debe ser mayor a 0.`,
+        });
+      }
+    }
   });
 
   return errores;
 };
 
 /* ------------------------------------------------------------------ */
-/* PASO 2 — MATERIAL                                                   */
-/* ------------------------------------------------------------------ */
-const validarMaterial = (
-  filamentoId: string | undefined,
-  materialesDisponibles: MaterialItem[],
-  pesoMinimoConMargen: number,
-): ErrorCampo[] => {
-  const errores: ErrorCampo[] = [];
-
-  if (materialesDisponibles.length === 0) {
-    errores.push({
-      campo: "filamento_stock",
-      mensaje: `No hay filamentos con al menos ${pesoMinimoConMargen}g disponibles en el inventario.`,
-    });
-    return errores;
-  }
-
-  if (!filamentoId) {
-    errores.push({
-      campo: "filamento_id",
-      mensaje: "Selecciona el tipo de material y el color del filamento.",
-    });
-    return errores;
-  }
-
-  const elegido = materialesDisponibles.find((m) => m.id === filamentoId);
-  if (!elegido) {
-    errores.push({
-      campo: "filamento_id",
-      mensaje:
-        "El filamento seleccionado ya no tiene stock suficiente. Elige otro.",
-    });
-  }
-
-  return errores;
-};
-
-/* ------------------------------------------------------------------ */
-/* PASO 3 — IMPRESORA                                                  */
+/* PASO 2 — IMPRESORA                                                  */
 /* ------------------------------------------------------------------ */
 const validarImpresora = (
   impresoraId: string | undefined,
-  impresoras: EntradaValidacion["impresoras"],
+  impresoras: { id: string; modelo?: string | null; marca?: string | null }[],
 ): ErrorCampo[] => {
   const errores: ErrorCampo[] = [];
 
@@ -225,7 +208,7 @@ const validarImpresora = (
 };
 
 /* ------------------------------------------------------------------ */
-/* PASO 4 — RIESGO DE FALLOS                                           */
+/* PASO 3 — RIESGO DE FALLOS                                           */
 /* ------------------------------------------------------------------ */
 const validarRiesgo = (valor: string | undefined): ErrorCampo[] => {
   const errores: ErrorCampo[] = [];
@@ -256,12 +239,12 @@ const validarRiesgo = (valor: string | undefined): ErrorCampo[] => {
 };
 
 /* ------------------------------------------------------------------ */
-/* PASO 5 — UTILIDAD / MARGEN                                          */
+/* PASO 4 — UTILIDAD / MARGEN                                          */
 /* ------------------------------------------------------------------ */
 const validarUtilidad = (
   reglaId: string | undefined,
   margenPct: string | undefined,
-  reglasMargen: ReglaMargen[],
+  reglasMargen: { id: string; nombre: string; margen_ganancia_pct: number }[],
 ): ErrorCampo[] => {
   const errores: ErrorCampo[] = [];
 
@@ -274,17 +257,14 @@ const validarUtilidad = (
     return errores;
   }
 
-  if (!reglaId) {
+  const tieneReglaOpcion = Boolean(reglaId);
+  const tieneMargenManual = esNumeroValido(margenPct) && Number(margenPct) > 0;
+
+  if (!tieneReglaOpcion && !tieneMargenManual) {
     errores.push({
       campo: "regla_margen_id",
-      mensaje: "Selecciona el margen de utilidad a aplicar.",
-    });
-  }
-
-  if (!esNumeroValido(margenPct) || Number(margenPct) <= 0) {
-    errores.push({
-      campo: "margen_ganancia_pct",
-      mensaje: "El margen de utilidad debe ser mayor a 0%.",
+      mensaje:
+        "Selecciona una regla de margen o define un margen de utilidad válido.",
     });
   }
 
@@ -292,7 +272,7 @@ const validarUtilidad = (
 };
 
 /* ------------------------------------------------------------------ */
-/* PASO 6 — PERSONALIZACIÓN                                            */
+/* PASO 5 — PERSONALIZACIÓN                                            */
 /* ------------------------------------------------------------------ */
 const validarPersonalizacion = (
   esPersonalizado: boolean,
@@ -314,7 +294,7 @@ const validarPersonalizacion = (
 };
 
 /* ------------------------------------------------------------------ */
-/* CLIENTE (fuera de la secuencia, se valida al final)                 */
+/* CLIENTE                                                             */
 /* ------------------------------------------------------------------ */
 const validarCliente = (
   nombre: string | undefined,
@@ -346,19 +326,28 @@ const validarCliente = (
 };
 
 /* ------------------------------------------------------------------ */
-/* ORQUESTADOR                                                         */
+/* ORQUESTADOR SECUENCIAL                                              */
 /* ------------------------------------------------------------------ */
+export interface EntradaValidacionSecuencia {
+  form: {
+    impresora_id?: string;
+    porcentaje_riesgo?: string;
+    margen_ganancia_pct?: string;
+    regla_margen_id?: string;
+    precio_personalizacion?: string;
+    nombre_cliente?: string;
+    telefono_cliente?: string;
+  };
+  piezas: PiezaFormState[];
+  impresoras: { id: string; modelo?: string | null; marca?: string | null }[];
+  reglasMargen: { id: string; nombre: string; margen_ganancia_pct: number }[];
+  esPersonalizado: boolean;
+}
+
 export function validarSecuenciaCotizacion(
-  entrada: EntradaValidacion,
+  entrada: EntradaValidacionSecuencia,
 ): ResultadoValidacionSecuencial {
-  const {
-    form,
-    piezas,
-    materiales,
-    impresoras,
-    reglasMargen,
-    esPersonalizado,
-  } = entrada;
+  const { form, piezas, impresoras, reglasMargen, esPersonalizado } = entrada;
 
   const pesoTotalGramos = (piezas ?? []).reduce((acc, p) => {
     const peso = parseFloat(p.peso_gramos) || 0;
@@ -372,16 +361,10 @@ export function validarSecuenciaCotizacion(
       0,
     ) || 1;
 
-  const pesoMinimoConMargen = pesoTotalGramos + MARGEN_SEGURIDAD_GRAMOS;
+  const pesoMinimoConMargen = pesoTotalGramos + MARGEN_STOCK_GRAMOS;
 
   const erroresPiezas = validarPiezas(piezas);
   const piezasCompletas = erroresPiezas.length === 0;
-
-  const materialesDisponibles = piezasCompletas
-    ? (materiales ?? []).filter(
-        (m) => obtenerStockGramos(m) >= pesoMinimoConMargen,
-      )
-    : [];
 
   const definicion: {
     id: PasoCotizacionId;
@@ -389,15 +372,6 @@ export function validarSecuenciaCotizacion(
     errores: ErrorCampo[];
   }[] = [
     { id: "piezas", titulo: "Datos por pieza", errores: erroresPiezas },
-    {
-      id: "material",
-      titulo: "Material / Filamento",
-      errores: validarMaterial(
-        form.filamento_id,
-        materialesDisponibles,
-        pesoMinimoConMargen,
-      ),
-    },
     {
       id: "impresora",
       titulo: "Impresora",
@@ -469,7 +443,6 @@ export function validarSecuenciaCotizacion(
     pesoTotalGramos,
     pesoMinimoConMargen,
     cantidadTotal,
-    materialesDisponibles,
     erroresCliente,
     clienteValido: erroresCliente.length === 0,
   };

@@ -5,12 +5,21 @@ import { supabase } from "../../../../supabase/client";
 import {
   EstadoPedido,
   MetodoPago,
+  OcupanteImpresoraRow,
   PedidoRow,
   RegistrarPagoInput,
   TipoPago,
 } from "../types";
 
 const BUCKET_COMPROBANTES = "empresa-assets";
+
+/**
+ * Columna de cotizacion_items que guarda el nombre de la pieza.
+ * Si en tu tabla se llama distinto, usa un alias de PostgREST:
+ *   "nombre:descripcion"   o   "nombre:pieza"
+ * El resto de la app siempre lee `nombre`.
+ */
+const CAMPO_NOMBRE_ITEM = "nombre_pieza";
 
 export interface ResultadoEliminacionComprobante {
   intentoEliminacion: boolean;
@@ -39,14 +48,16 @@ export const SELECT_PEDIDO_IMPRESION = `
     id,
     imagen_referencia_url,
     cotizacion_items (
-      id, peso_gramos, tiempo_impresion_horas, cantidad, imagen_url,
+      id, ${CAMPO_NOMBRE_ITEM}, peso_gramos, tiempo_impresion_horas, cantidad,
+      imagen_url, created_at,
       impresoras ( id, modelo, marca, estado ),
       filamentos ( id, material, color )
     )
   ),
   pedido_impresion_intentos (
-    id, gramos_planificados, horas_planificadas, gramos_reales,
-    horas_reales, resultado, iniciado_at, finalizado_at, created_at,
+    id, cotizacion_item_id, gramos_planificados, horas_planificadas,
+    gramos_reales, horas_reales, resultado, iniciado_at, finalizado_at,
+    created_at,
     impresoras ( id, modelo, marca, estado ),
     filamentos ( id, material, color )
   )
@@ -72,7 +83,8 @@ export async function fetchPedidos(empresaId: string): Promise<PedidoRow[]> {
     .from("pedidos")
     .select(SELECT_PEDIDO_COMPLETO)
     .eq("empresa_id", empresaId)
-    .order("fecha_entrega", { ascending: true, nullsFirst: false })
+    // MODIFICACIÓN: Ordenar por fecha de creación descendente (los más recientes primero)
+    .order("created_at", { ascending: false })
     .order("created_at", {
       foreignTable: "pedido_impresion_intentos",
       ascending: false,
@@ -126,34 +138,34 @@ export async function fetchImpresionInfo(pedidoId: string) {
   return data;
 }
 
-// NUEVO: Busca qué pedido está activo imprimiendo en una impresora específica
-export async function fetchPedidoActivoPorImpresora(
+/**
+ * Devuelve el trabajo (pieza de este u otro pedido) que está imprimiendo
+ * ahora mismo en una impresora concreta.
+ */
+export async function fetchOcupanteImpresora(
   impresoraId: string,
-): Promise<PedidoRow | null> {
+): Promise<OcupanteImpresoraRow | null> {
   if (!impresoraId) return null;
 
   const { data, error } = await supabase
-    .from("pedidos")
-    .select(SELECT_PEDIDO_COMPLETO)
-    .eq("estado", "en_impresion")
-    .order("created_at", {
-      foreignTable: "pedido_impresion_intentos",
-      ascending: false,
-    });
+    .from("pedido_impresion_intentos")
+    .select(
+      `
+      id, pedido_id, cotizacion_item_id, gramos_planificados,
+      horas_planificadas, iniciado_at,
+      impresoras ( id, modelo, marca, estado ),
+      filamentos ( id, material, color ),
+      cotizacion_items ( id, ${CAMPO_NOMBRE_ITEM} ),
+      pedidos ( id, codigo_pedido, pieza_descripcion )
+    `,
+    )
+    .eq("impresora_id", impresoraId)
+    .eq("resultado", "en_progreso")
+    .limit(1)
+    .maybeSingle();
 
   if (error || !data) return null;
-
-  const rows = data as unknown as PedidoRow[];
-  const pedidoActivo = rows.find((p: any) => {
-    const itemImpresoraId =
-      p.cotizaciones?.cotizacion_items?.[0]?.impresoras?.id;
-    const intentoImpresoraId = p.pedido_impresion_intentos?.[0]?.impresoras?.id;
-    return (
-      itemImpresoraId === impresoraId || intentoImpresoraId === impresoraId
-    );
-  });
-
-  return pedidoActivo || null;
+  return data as unknown as OcupanteImpresoraRow;
 }
 
 export async function fetchEmpresaContacto(empresaId: string) {
@@ -179,32 +191,29 @@ export async function fetchEmpresaContacto(empresaId: string) {
   };
 }
 
-export async function iniciarImpresionPedido(pedidoId: string) {
-  const { data, error } = await supabase.rpc("iniciar_impresion_pedido", {
+// ─────────────────────────────────────────────
+// Impresión por pieza
+// ─────────────────────────────────────────────
+
+export async function iniciarImpresionPieza(pedidoId: string, itemId: string) {
+  const { error } = await supabase.rpc("iniciar_impresion_pieza", {
     p_pedido_id: pedidoId,
+    p_item_id: itemId,
   });
 
   if (error)
     throw new Error(`No se pudo iniciar la impresión: ${error.message}`);
-  return data;
 }
 
-export async function finalizarImpresionPedido(pedidoId: string) {
-  const { error } = await supabase.rpc("finalizar_impresion_pedido", {
-    p_pedido_id: pedidoId,
-  });
-
-  if (error)
-    throw new Error(`No se pudo finalizar la impresión: ${error.message}`);
-}
-
-export async function fallarImpresionPedido(
+export async function fallarImpresionPieza(
   pedidoId: string,
+  itemId: string,
   gramosReales: number,
   horasReales: number,
 ) {
-  const { error } = await supabase.rpc("fallar_impresion_pedido", {
+  const { error } = await supabase.rpc("fallar_impresion_pieza", {
     p_pedido_id: pedidoId,
+    p_item_id: itemId,
     p_gramos_reales: gramosReales,
     p_horas_reales: horasReales,
   });

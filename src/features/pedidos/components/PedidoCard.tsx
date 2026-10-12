@@ -124,12 +124,12 @@ export function PedidoCard({ theme, pedido, onPress }: PedidoCardProps) {
     >
       {/* 1. SECCIÓN SUPERIOR: CARRUSEL DE IMÁGENES */}
       <View style={styles.imageContainer}>
-        <Pressable onPress={onPress} style={{ flex: 1 }}>
+        <View style={{ flex: 1 }} pointerEvents="none">
           <CarruselImagenesCotizacion
             imagenes={imagenesParaCarrusel}
             height={140}
           />
-        </Pressable>
+        </View>
         <View style={styles.imageOverlay} pointerEvents="none" />
 
         {/* Fila superior superpuesta */}

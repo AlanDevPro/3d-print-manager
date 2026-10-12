@@ -1,15 +1,28 @@
 // src/features/cotizacion/components/forms/sections/PiezaCamposForm.tsx
+//
+// 🆕 Dos cambios de fondo:
+//  1) Si `enModoHistorial` es true, muestra PiezaHistorialBuscador en vez de
+//     los campos normales (oculta nombre/gramos/etc.).
+//  2) Incluye el MaterialSelector de ESTA pieza (antes vivía a nivel global
+//     del formulario).
+
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { LabeledField } from "@/components/ui/LabeledField";
-import type { PiezaFormState } from "@/features/cotizacion/types";
+import type {
+  CotizacionItemHistorial,
+  PiezaFormState,
+} from "@/features/cotizacion/types";
+import type { MaterialItem } from "@/features/cotizacion/types/formTypes";
 import { useTheme } from "@/hooks/useTheme";
 import { sanitizeDecimal, sanitizeInteger } from "@/utils/formSanitizers";
 
+import { MaterialSelector } from "./MaterialSelector";
 import { PiezaAccesorioSection } from "./PiezaAccesorioSection";
+import { PiezaHistorialBuscador } from "./PiezaHistorialBuscador";
 
 interface PiezaCamposFormProps {
   pieza: PiezaFormState;
@@ -18,11 +31,21 @@ interface PiezaCamposFormProps {
     field: keyof Omit<PiezaFormState, "id">,
     value: string,
   ) => void;
+  materiales: MaterialItem[];
+  empresaId?: string | null;
+  enModoHistorial: boolean;
+  onSeleccionarDeHistorial: (id: string, item: CotizacionItemHistorial) => void;
+  onCancelarHistorial: (id: string) => void;
 }
 
 export function PiezaCamposForm({
   pieza,
   onUpdateField,
+  materiales,
+  empresaId,
+  enModoHistorial,
+  onSeleccionarDeHistorial,
+  onCancelarHistorial,
 }: PiezaCamposFormProps) {
   const { theme } = useTheme();
   const [tomandoFoto, setTomandoFoto] = useState(false);
@@ -37,13 +60,11 @@ export function PiezaCamposForm({
         );
         return;
       }
-
       setTomandoFoto(true);
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         quality: 0.7,
       });
-
       if (!result.canceled && result.assets?.[0]?.uri) {
         onUpdateField(pieza.id, "foto_pieza", result.assets[0].uri);
       }
@@ -56,6 +77,17 @@ export function PiezaCamposForm({
       setTomandoFoto(false);
     }
   };
+
+  // 🆕 Modo "pieza ya cotizada": oculta los campos y muestra el buscador.
+  if (enModoHistorial) {
+    return (
+      <PiezaHistorialBuscador
+        empresaId={empresaId}
+        onSeleccionar={(item) => onSeleccionarDeHistorial(pieza.id, item)}
+        onCancelar={() => onCancelarHistorial(pieza.id)}
+      />
+    );
+  }
 
   return (
     <View style={styles.content}>
@@ -116,7 +148,6 @@ export function PiezaCamposForm({
           containerStyle={styles.flex1}
         />
         <LabeledField
-          label=" "
           placeholder="Minutos"
           value={pieza.tiempo_impresion_minutos}
           onChangeText={(v) =>
@@ -130,7 +161,7 @@ export function PiezaCamposForm({
           maxLength={2}
           unit="min"
           surface="primary"
-          containerStyle={[styles.flex1, styles.ml8]}
+          containerStyle={[styles.flex1, styles.ml8, styles.alignFieldBottom]}
         />
       </View>
 
@@ -171,7 +202,16 @@ export function PiezaCamposForm({
         <Image source={{ uri: pieza.foto_pieza }} style={styles.preview} />
       ) : null}
 
-      {/* 🔩 Accesorio opcional rediseñado */}
+      {/* 🧵 Material/filamento — AHORA es por pieza, no global */}
+      <MaterialSelector
+        materiales={materiales}
+        filamentoId={pieza.filamento_id}
+        onSeleccionar={(id) => onUpdateField(pieza.id, "filamento_id", id)}
+        pesoPiezaGramos={Number(pieza.peso_gramos) || 0}
+        disabled={!Number(pieza.peso_gramos)}
+      />
+
+      {/* 🔩 Accesorio opcional */}
       <PiezaAccesorioSection pieza={pieza} onUpdateField={onUpdateField} />
     </View>
   );
@@ -179,9 +219,10 @@ export function PiezaCamposForm({
 
 const styles = StyleSheet.create({
   content: { marginTop: 6 },
-  row: { flexDirection: "row" },
+  row: { flexDirection: "row", alignItems: "flex-end" },
   flex1: { flex: 1 },
   ml8: { marginLeft: 8 },
+  alignFieldBottom: { justifyContent: "flex-end" },
   labelGroup: {
     flexDirection: "row",
     alignItems: "center",

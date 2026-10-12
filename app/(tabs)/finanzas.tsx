@@ -24,8 +24,7 @@ import { Periodo } from "@/features/finanzas/types";
 import { puedeVerFinanzas } from "@/features/finanzas/utils/finanzasAcceso";
 import {
   calcularCostoPorGramo,
-  calcularProgresoMeta,
-  calcularPuntoEquilibrio,
+  calcularPuntoEquilibrio
 } from "@/features/finanzas/utils/finanzasCalculos";
 
 import {
@@ -50,8 +49,6 @@ export default function FinanzasScreen() {
 
   const { moneda } = useConfiguracionEmpresa();
   const {
-    ingresos,
-    egresos,
     resumen,
     categoriasEgreso,
     produccion,
@@ -60,7 +57,6 @@ export default function FinanzasScreen() {
   } = useFinanzasResumen(periodo);
   const {
     serie,
-    variacionMensual,
     loading: cargandoSerie,
     refetch: recargarSerie,
   } = useSerieMensual();
@@ -71,7 +67,6 @@ export default function FinanzasScreen() {
     refetch: recargarPareto,
   } = useRankingProductos(periodo);
 
-  const progresoMeta = calcularProgresoMeta(resumen.totalIngresos, meta);
   const { falta, alcanzado } = calcularPuntoEquilibrio(
     resumen.totalIngresos,
     resumen.totalEgresos,
@@ -140,7 +135,6 @@ export default function FinanzasScreen() {
           Finanzas
         </Text>
 
-        {/* --- KPIs mensuales (siempre sobre los últimos meses cerrados) --- */}
         <KPICardsGrid serie={serie} moneda={moneda} cargando={cargandoSerie} />
         <MetricasClaveCard
           theme={theme}
@@ -162,14 +156,12 @@ export default function FinanzasScreen() {
           cargando={cargandoSerie}
         />
 
-        {/* --- SELECTOR DE PERÍODO (Semana / Mes) --- */}
         <PeriodoSelector
           theme={theme}
           periodo={periodo}
           onCambiar={setPeriodo}
         />
 
-        {/* --- PESTAÑAS (Resumen / Ingresos / Egresos) --- */}
         <FinanzasTabs theme={theme} tab={tab} onCambiar={setTab} />
 
         {tab === "resumen" && (
@@ -195,20 +187,11 @@ export default function FinanzasScreen() {
           </>
         )}
 
-        {/*
-          Ingresos/Egresos ahora usan MovimientosPeriodoView:
-          - periodo === "semana": selector de días lun-dom, muestra el día actual por defecto
-          - periodo === "mes": selector de 6 meses (íconos), con modal de calendario para
-            filtrar por un día puntual de ese mes
-          En ambos casos, la lista se pagina de 10 en 10 con pestañas numeradas.
-        */}
         {tab === "ingresos" && (
           <MovimientosPeriodoView
             theme={theme}
             tipo="ingreso"
             periodo={periodo}
-            movimientosSemanaActual={ingresos}
-            cargandoSemana={cargandoResumen}
           />
         )}
 
@@ -217,8 +200,6 @@ export default function FinanzasScreen() {
             theme={theme}
             tipo="egreso"
             periodo={periodo}
-            movimientosSemanaActual={egresos}
-            cargandoSemana={cargandoResumen}
           />
         )}
       </ScrollView>
@@ -238,5 +219,4 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 22, fontWeight: "800" },
   subtitle: { fontSize: 12, marginTop: 2, textAlign: "center" },
-  dobleCardRow: { flexDirection: "row", gap: 10 },
 });

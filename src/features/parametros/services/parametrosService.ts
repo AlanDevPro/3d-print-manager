@@ -59,7 +59,7 @@ export const parametrosService = {
     // 💡 Mapeo limpio asegurando únicamente las columnas existentes en la tabla 'configuracion_empresa'
     const dbPayload = {
       empresa_id: empresaId,
-      moneda: parametros.tarifas?.monedaPrincipal ?? parametros.moneda,
+      moneda: parametros.tarifas?.monedaPrincipal ?? "BOB",
       costo_kwh: parametros.tarifas?.tarifaElectricaKwh,
       costo_mano_obra_hora:
         parametros.costo_mano_obra_hora ?? parametros.manoObra?.costoHora,

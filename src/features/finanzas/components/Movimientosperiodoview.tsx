@@ -1,3 +1,4 @@
+// src/features/finanzas/components/MovimientosPeriodoView.tsx
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
@@ -6,53 +7,60 @@ import { ListaMovimientos } from "@/features/finanzas/components/ListaMovimiento
 import { MonthIconSelector } from "@/features/finanzas/components/Monthiconselector";
 import { PaginacionNumerica } from "@/features/finanzas/components/Paginacionnumerica";
 import { WeekDaySelector } from "@/features/finanzas/components/Weekdayselector";
-import { EgresoUI, IngresoUI, Periodo } from "../types";
+import { Periodo } from "../types";
 
-import { useMovimientosPorMes } from "../hooks/Usemovimientospormes";
 import { usePaginacion } from "../hooks/Usepaginacion";
+import { useMovimientosPorMes } from "../hooks/useMovimientosPorMes";
+import { useMovimientosPorSemana } from "../hooks/useMovimientosPorSemana";
 
 import { diaDelMesDeFecha, esMismaFechaIso } from "../utils/fechasComparacion";
 import {
-    MesInfo,
-    obtenerMeses,
-    obtenerMesPorDefecto,
+  MesInfo,
+  obtenerMeses,
+  obtenerMesPorDefecto,
 } from "../utils/fechasMes";
 import { obtenerDiaPorDefecto, obtenerDiasSemana } from "../utils/fechasSemana";
+import { ordenarPorActividad } from "../utils/ordenMovimientos";
 
 interface Props {
   theme: any;
   tipo: "ingreso" | "egreso";
   periodo: Periodo;
-  /** Ingresos/egresos ya cargados para la semana actual (vienen de useFinanzasResumen("semana")). */
-  movimientosSemanaActual: (IngresoUI | EgresoUI)[];
-  cargandoSemana: boolean;
 }
 
 const MESES_POR_PAGINA = 6;
 const POR_PAGINA = 10;
 
-export function MovimientosPeriodoView({
-  theme,
-  tipo,
-  periodo,
-  movimientosSemanaActual,
-  cargandoSemana,
-}: Props) {
-  // ---------- modo "semana": lun-dom + día seleccionado ----------
+/** Fecha lista para comparar: usa fechaISO si existe, si no `fecha`. */
+const fechaDe = (m: { fechaISO?: string; fecha: string }) =>
+  m.fechaISO || m.fecha;
+
+export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
+  const esSemana = periodo === "semana";
+
+  // ---------- Modo "semana": lun-dom + día seleccionado ----------
   const diasSemana = useMemo(() => obtenerDiasSemana(), []);
   const [diaSeleccionado, setDiaSeleccionado] = useState(() =>
     obtenerDiaPorDefecto(diasSemana),
   );
 
+  const {
+    movimientos: movimientosSemana,
+    loading: cargandoSemana,
+    error: errorSemana,
+  } = useMovimientosPorSemana(tipo, diasSemana, esSemana);
+
   const movimientosDelDia = useMemo(
     () =>
-      movimientosSemanaActual.filter((m) =>
-        esMismaFechaIso(m.fecha, diaSeleccionado),
+      ordenarPorActividad(
+        movimientosSemana.filter((m) =>
+          esMismaFechaIso(fechaDe(m as any), diaSeleccionado),
+        ),
       ),
-    [movimientosSemanaActual, diaSeleccionado],
+    [movimientosSemana, diaSeleccionado],
   );
 
-  // ---------- modo "mes": 6 íconos de calendario + filtro opcional por día ----------
+  // ---------- Modo "mes": 6 íconos de calendario + filtro opcional por día ----------
   const [retrocesoMeses, setRetrocesoMeses] = useState(0);
   const meses = useMemo(
     () => obtenerMeses(MESES_POR_PAGINA, retrocesoMeses),
@@ -70,13 +78,21 @@ export function MovimientosPeriodoView({
   >();
   const [modalVisible, setModalVisible] = useState(false);
 
-  const { movimientos: movimientosDelMes, loading: cargandoMes } =
-    useMovimientosPorMes(tipo, mesSeleccionado.anio, mesSeleccionado.mes);
+  const {
+    movimientos: movimientosDelMes,
+    loading: cargandoMes,
+    error: errorMes,
+  } = useMovimientosPorMes(
+    tipo,
+    mesSeleccionado.anio,
+    mesSeleccionado.mes,
+    !esSemana,
+  );
 
   const movimientosMesFiltrados = useMemo(() => {
     if (!diaFiltradoDelMes) return movimientosDelMes;
     return movimientosDelMes.filter(
-      (m) => diaDelMesDeFecha(m.fecha) === diaFiltradoDelMes,
+      (m) => diaDelMesDeFecha(fechaDe(m as any)) === diaFiltradoDelMes,
     );
   }, [movimientosDelMes, diaFiltradoDelMes]);
 
@@ -86,25 +102,26 @@ export function MovimientosPeriodoView({
     setModalVisible(true);
   }
 
-  // ---------- lista + paginación según el modo activo ----------
-  const listaActiva =
-    periodo === "semana" ? movimientosDelDia : movimientosMesFiltrados;
-  const cargandoLista = periodo === "semana" ? cargandoSemana : cargandoMes;
+  // ---------- Lista + paginación según el modo activo ----------
+  const listaActiva = esSemana ? movimientosDelDia : movimientosMesFiltrados;
+  const cargandoLista = esSemana ? cargandoSemana : cargandoMes;
+  const errorLista = esSemana ? errorSemana : errorMes;
 
   const { pagina, totalPaginas, itemsPagina, irAPagina } = usePaginacion(
     listaActiva,
     {
       porPagina: POR_PAGINA,
-      resetKey:
-        periodo === "semana"
-          ? diaSeleccionado
-          : `${mesSeleccionadoKey}-${diaFiltradoDelMes ?? "todo"}`,
+      resetKey: esSemana
+        ? diaSeleccionado
+        : `${mesSeleccionadoKey}-${diaFiltradoDelMes ?? "todo"}`,
     },
   );
 
+  const nombreTipo = tipo === "ingreso" ? "ingresos" : "egresos";
+
   return (
     <View style={{ gap: 14 }}>
-      {periodo === "semana" ? (
+      {esSemana ? (
         <WeekDaySelector
           theme={theme}
           dias={diasSemana}
@@ -135,6 +152,17 @@ export function MovimientosPeriodoView({
         <View style={styles.centrado}>
           <ActivityIndicator color={theme.textSecondary} />
         </View>
+      ) : errorLista ? (
+        <Text
+          style={{
+            color: theme.textSecondary,
+            fontSize: 13,
+            textAlign: "center",
+            paddingVertical: 12,
+          }}
+        >
+          No se pudieron cargar los {nombreTipo}. {errorLista}
+        </Text>
       ) : listaActiva.length === 0 ? (
         <Text
           style={{
@@ -144,8 +172,8 @@ export function MovimientosPeriodoView({
             paddingVertical: 12,
           }}
         >
-          No hay {tipo === "ingreso" ? "ingresos" : "egresos"} registrados en
-          este período.
+          No hay {nombreTipo} registrados en{" "}
+          {esSemana ? "este día" : "este período"}.
         </Text>
       ) : (
         <>
@@ -163,7 +191,7 @@ export function MovimientosPeriodoView({
         </>
       )}
 
-      {periodo === "mes" && (
+      {!esSemana && (
         <DiaMesModal
           theme={theme}
           visible={modalVisible}

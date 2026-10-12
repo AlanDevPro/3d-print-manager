@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Alert } from "react-native";
 import {
   fallarImpresionPedido,
   fetchPedidoActivoPorImpresora,
-  finalizarImpresionPedido,
   iniciarImpresionPedido,
 } from "../services/pedidosService";
 import { Pedido } from "../types";
@@ -44,7 +43,6 @@ export function useImpresionPedido(
   const [overrideImprimiendo, setOverrideImprimiendo] = useState<
     boolean | null
   >(null);
-  const finalizadoRef = useRef(false);
 
   const impresion = pedido?.impresion;
   const inicio = impresion?.fechaInicioImpresion;
@@ -60,16 +58,8 @@ export function useImpresionPedido(
   const imprimiendoReal = Boolean(inicio) && pedido?.estado === "en_impresion";
   const imprimiendo = overrideImprimiendo ?? imprimiendoReal;
 
-  // 🔧 FIX 1: el string comparado tenía un typo ("impresiendo") que nunca
-  // podía coincidir con el valor real guardado en Supabase ("imprimiendo"),
-  // así que impresoraOcupadaPorOtro siempre era false.
   const impresoraOcupadaPorOtro =
     !imprimiendo && impresion?.impresoraEstado === "imprimiendo";
-
-  // 🔧 FIX 2: antes se intentaba reconstruir el id desde relaciones crudas
-  // que el Pedido mapeado no tiene (pedido.cotizaciones, pedido_impresion_intentos
-  // no existen en el objeto Pedido de la app). Ahora se usa directamente el
-  // campo que el mapper ya resuelve correctamente.
   const impresoraId = impresion?.impresoraId ?? null;
 
   useEffect(() => {
@@ -146,9 +136,12 @@ export function useImpresionPedido(
     setOverrideImprimiendo(null);
   }, [inicio, pedido?.estado]);
 
+  // ⚠️ Este efecto YA NO finaliza nada. Es puramente visual: calcula
+  // el % de avance para la barra de progreso en pantalla. La finalización
+  // real ocurre en el servidor vía pg_cron (verificar_impresiones_vencidas),
+  // así que el estado del pedido llega solo por Realtime, sin acción del cliente.
   useEffect(() => {
-    finalizadoRef.current = false;
-    if (!imprimiendo || !inicio || horasPlanificadas <= 0 || !pedido) {
+    if (!imprimiendo || !inicio || horasPlanificadas <= 0) {
       setProgreso(0);
       return;
     }
@@ -156,31 +149,16 @@ export function useImpresionPedido(
     const inicioMs = new Date(inicio).getTime();
     const totalMs = horasPlanificadas * 60 * 60 * 1000;
 
-    const tick = async () => {
+    const tick = () => {
       const transcurridoMs = Date.now() - inicioMs;
       const pct = Math.min(1, Math.max(0, transcurridoMs / totalMs));
       setProgreso(pct);
-
-      if (pct >= 1 && !finalizadoRef.current) {
-        finalizadoRef.current = true;
-        try {
-          await finalizarImpresionPedido(pedido.id);
-          setOverrideImprimiendo(false);
-          await onCambio();
-        } catch (e: any) {
-          finalizadoRef.current = false;
-          Alert.alert(
-            "Error",
-            e.message || "No se pudo finalizar la impresión.",
-          );
-        }
-      }
     };
 
     tick();
     const interval = setInterval(tick, 5000);
     return () => clearInterval(interval);
-  }, [imprimiendo, inicio, horasPlanificadas, pedido, onCambio]);
+  }, [imprimiendo, inicio, horasPlanificadas]);
 
   const iniciar = useCallback(async () => {
     if (!pedido || cargando) return;

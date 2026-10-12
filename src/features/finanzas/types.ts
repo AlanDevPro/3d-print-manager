@@ -32,6 +32,8 @@ export interface IngresoUI {
   metodo: MetodoPago;
   fecha: string; // formateada para UI (DD/MM/YYYY)
   fechaISO: string; // YYYY-MM-DD, para cálculos y agrupaciones
+  creadoEn?: string | null;
+  actualizadoEn?: string | null;
 }
 
 export interface EgresoUI {
@@ -42,6 +44,8 @@ export interface EgresoUI {
   metodo: MetodoPago;
   fecha: string;
   fechaISO: string;
+  creadoEn?: string | null;
+  actualizadoEn?: string | null;
 }
 
 // ---------------------------------------------------------------------------

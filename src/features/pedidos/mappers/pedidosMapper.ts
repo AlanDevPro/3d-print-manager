@@ -1,38 +1,127 @@
 import {
+  CotizacionItemRow,
+  EstadoPieza,
   ImpresionInfo,
   IntentoImpresion,
   Pedido,
   PedidoImpresionIntentoRow,
   PedidoRow,
+  PiezaImpresion,
   ResultadoIntento,
 } from "../types";
 import { formatCodigoPedido, formatFechaEntrega } from "../utils/formato";
 
-function elegirIntentoRelevante(
-  intentos: PedidoImpresionIntentoRow[] | null | undefined,
+// ─────────────────────────────────────────────
+// Helpers de impresión por pieza
+// ─────────────────────────────────────────────
+
+function marcaDeTiempo(i: PedidoImpresionIntentoRow): number {
+  return new Date(i.created_at ?? i.iniciado_at ?? 0).getTime();
+}
+
+function mapIntento(row: PedidoImpresionIntentoRow): IntentoImpresion {
+  return {
+    id: row.id,
+    itemId: row.cotizacion_item_id ?? null,
+    gramosPlanificados: Number(row.gramos_planificados) || 0,
+    horasPlanificadas: Number(row.horas_planificadas) || 0,
+    gramosReales: row.gramos_reales != null ? Number(row.gramos_reales) : null,
+    horasReales: row.horas_reales != null ? Number(row.horas_reales) : null,
+    resultado: row.resultado as ResultadoIntento,
+    iniciadoAt: row.iniciado_at ?? null,
+    finalizadoAt: row.finalizado_at,
+  };
+}
+
+/** En progreso manda; si no, el intento más reciente de esa pieza. */
+function elegirIntentoDePieza(
+  intentos: PedidoImpresionIntentoRow[],
 ): PedidoImpresionIntentoRow | null {
-  if (!intentos || intentos.length === 0) return null;
+  if (intentos.length === 0) return null;
 
   const enProgreso = intentos.find((i) => i.resultado === "en_progreso");
   if (enProgreso) return enProgreso;
 
-  const pendiente = intentos.find((i) => i.resultado === "pendiente");
-  if (pendiente) return pendiente;
+  return [...intentos].sort((a, b) => marcaDeTiempo(b) - marcaDeTiempo(a))[0];
+}
 
-  return [...intentos].sort((a, b) => {
-    const fechaA = new Date(a.created_at ?? a.iniciado_at ?? 0).getTime();
-    const fechaB = new Date(b.created_at ?? b.iniciado_at ?? 0).getTime();
-    return fechaB - fechaA;
-  })[0];
+function ordenarItems(items: CotizacionItemRow[]): CotizacionItemRow[] {
+  return [...items].sort(
+    (a, b) =>
+      new Date(a.created_at ?? 0).getTime() -
+      new Date(b.created_at ?? 0).getTime(),
+  );
+}
+
+function construirPiezas(row: PedidoRow): PiezaImpresion[] {
+  const items = ordenarItems(row.cotizaciones?.cotizacion_items ?? []);
+  const intentos = row.pedido_impresion_intentos ?? [];
+  const pedidoTerminado = row.estado === "listo" || row.estado === "entregado";
+
+  return items.map((item, index) => {
+    // Intentos de esta pieza. Los intentos antiguos sin pieza solo se
+    // atribuyen si el pedido tiene una única pieza.
+    const propios = intentos.filter(
+      (i) =>
+        i.cotizacion_item_id === item.id ||
+        (!i.cotizacion_item_id && items.length === 1),
+    );
+
+    const relevante = elegirIntentoDePieza(propios);
+    const intentoActual = relevante ? mapIntento(relevante) : null;
+
+    let estado: EstadoPieza = "pendiente";
+    if (relevante?.resultado === "en_progreso") estado = "imprimiendo";
+    else if (relevante?.resultado === "completado") estado = "lista";
+    else if (relevante?.resultado === "fallido") estado = "fallida";
+
+    // Pedidos ya terminados (incluye los anteriores a este esquema)
+    if (pedidoTerminado && estado !== "imprimiendo") estado = "lista";
+
+    const impresoraRef = relevante?.impresoras ?? item.impresoras ?? null;
+    const filamentoRef = relevante?.filamentos ?? item.filamentos ?? null;
+
+    const impresoraNombre = impresoraRef
+      ? [impresoraRef.marca, impresoraRef.modelo]
+          .filter(Boolean)
+          .join(" ")
+          .trim() || null
+      : null;
+
+    return {
+      itemId: item.id,
+      nombre: item.nombre_pieza?.trim() || `Pieza ${index + 1}`,
+      unidades: Number(item.cantidad) || 1,
+      // peso_gramos / tiempo_impresion_horas YA son el total del lote
+      gramosTotales:
+        intentoActual?.gramosPlanificados || Number(item.peso_gramos) || 0,
+      horasTotales:
+        intentoActual?.horasPlanificadas ||
+        Number(item.tiempo_impresion_horas) ||
+        0,
+      impresoraId: impresoraRef?.id ?? null,
+      impresoraNombre,
+      impresoraEstado: impresoraRef?.estado ?? null,
+      filamentoMaterial: filamentoRef?.material ?? null,
+      filamentoColor: filamentoRef?.color ?? null,
+      estado,
+      intentoActual,
+      iniciadoAt: relevante?.iniciado_at ?? null,
+    };
+  });
 }
 
 function extraerImagenesCotizacion(row: PedidoRow): string[] {
   const items = row.cotizaciones?.cotizacion_items ?? [];
   const urls = items
-    .map((item) => (item as any).imagen_url as string | null)
+    .map((item) => item.imagen_url)
     .filter((url): url is string => Boolean(url));
   return Array.from(new Set(urls));
 }
+
+// ─────────────────────────────────────────────
+// Mapper principal
+// ─────────────────────────────────────────────
 
 export function mapPedidoFromDb(row: PedidoRow): Pedido {
   const pagos = row.pedido_pagos ?? [];
@@ -53,81 +142,32 @@ export function mapPedidoFromDb(row: PedidoRow): Pedido {
       ? Number(row.pago_monto_cobrado)
       : totalPagadoCalculado;
 
-  const items = row.cotizaciones?.cotizacion_items ?? [];
-  const primerItem = items[0] ?? null;
+  // ── Impresión por pieza ──
+  const piezas = construirPiezas(row);
 
-  const unidadesPieza =
-    items.reduce((acc, it) => acc + (Number(it.cantidad) || 0), 0) || 1;
-  const gramosTotalesCotizacion = items.reduce(
-    (acc, it) =>
-      acc + (Number(it.peso_gramos) || 0) * (Number(it.cantidad) || 0),
-    0,
-  );
-  const horasTotalesCotizacion = items.reduce(
-    (acc, it) =>
-      acc +
-      (Number(it.tiempo_impresion_horas) || 0) * (Number(it.cantidad) || 0),
-    0,
-  );
+  const piezaRef =
+    piezas.find((p) => p.estado === "imprimiendo") ??
+    piezas.find((p) => p.estado !== "lista") ??
+    piezas[0] ??
+    null;
 
-  const intentoRelevante = elegirIntentoRelevante(
-    row.pedido_impresion_intentos,
-  );
-
-  const intentoActual: IntentoImpresion | null = intentoRelevante
-    ? {
-        id: intentoRelevante.id,
-        gramosPlanificados: Number(intentoRelevante.gramos_planificados) || 0,
-        horasPlanificadas: Number(intentoRelevante.horas_planificadas) || 0,
-        gramosReales:
-          intentoRelevante.gramos_reales != null
-            ? Number(intentoRelevante.gramos_reales)
-            : null,
-        horasReales:
-          intentoRelevante.horas_reales != null
-            ? Number(intentoRelevante.horas_reales)
-            : null,
-        resultado: intentoRelevante.resultado as ResultadoIntento,
-        iniciadoAt: intentoRelevante.iniciado_at ?? "",
-        finalizadoAt: intentoRelevante.finalizado_at,
-      }
-    : null;
-
-  const impresoraRef =
-    intentoRelevante?.impresoras ?? primerItem?.impresoras ?? null;
-  const filamentoRef =
-    intentoRelevante?.filamentos ?? primerItem?.filamentos ?? null;
-
-  const impresoraNombre = impresoraRef
-    ? [impresoraRef.marca, impresoraRef.modelo]
-        .filter(Boolean)
-        .join(" ")
-        .trim() || null
-    : null;
-
-  const impresoraEstado = impresoraRef?.estado ?? null;
+  const unidadesPieza = piezas.reduce((acc, p) => acc + p.unidades, 0) || 1;
+  const gramosTotales = piezas.reduce((acc, p) => acc + p.gramosTotales, 0);
+  const horasTotales = piezas.reduce((acc, p) => acc + p.horasTotales, 0);
 
   const impresion: ImpresionInfo = {
-    // 🔧 FIX PRINCIPAL: antes este campo no existía. Sin él,
-    // useImpresionPedido no tenía forma real de saber a qué impresora
-    // pertenece este pedido, y por lo tanto nunca podía buscar quién más
-    // la está usando.
-    impresoraId: impresoraRef?.id ?? null,
-    impresoraNombre,
-    impresoraEstado,
-    filamentoMaterial: filamentoRef?.material ?? null,
-    filamentoColor: filamentoRef?.color ?? null,
+    impresoraId: piezaRef?.impresoraId ?? null,
+    impresoraNombre: piezaRef?.impresoraNombre ?? null,
+    impresoraEstado: piezaRef?.impresoraEstado ?? null,
+    filamentoMaterial: piezaRef?.filamentoMaterial ?? null,
+    filamentoColor: piezaRef?.filamentoColor ?? null,
     unidadesPieza,
-    gramosImpresion:
-      intentoActual?.gramosPlanificados || gramosTotalesCotizacion,
-    tiempoImpresionHoras:
-      intentoActual?.horasPlanificadas ||
-      horasTotalesCotizacion ||
-      row.horas_impresion_estimadas ||
-      0,
+    gramosImpresion: gramosTotales,
+    tiempoImpresionHoras: horasTotales || row.horas_impresion_estimadas || 0,
     fechaInicioImpresion: row.fecha_inicio_impresion ?? null,
     fechaEstimadaListo: row.fecha_estimada_listo ?? null,
-    intentoActual,
+    intentoActual: piezaRef?.intentoActual ?? null,
+    piezas,
   };
 
   return {

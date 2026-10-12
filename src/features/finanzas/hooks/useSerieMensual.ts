@@ -8,27 +8,28 @@ import { useEmpresaActual } from "@/context/EmpresaContext";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MESES_SERIE } from "../constantes";
 import {
-    mapEgresoDesdeDB,
-    mapIngresoDesdeDB,
-    mapIntentoImpresionDesdeDB,
+  mapEgresoDesdeDB,
+  mapIngresoDesdeDB,
+  mapIntentoImpresionDesdeDB,
 } from "../mappers/finanzasMapper";
 import {
-    obtenerEgresos,
-    obtenerIngresos,
-    obtenerIntentosImpresion,
-    obtenerRangoSerie,
+  obtenerEgresos,
+  obtenerIngresos,
+  obtenerIntentosImpresion,
+  obtenerRangoSerie,
 } from "../services/finanzasService";
 import {
-    EgresoUI,
-    IngresoUI,
-    IntentoImpresionUI,
-    MesFinancieroUI,
+  EgresoUI,
+  IngresoUI,
+  IntentoImpresionUI,
+  MesFinancieroUI,
 } from "../types";
 import { puedeVerFinanzas } from "../utils/finanzasAcceso";
 import {
-    construirSerieMensual,
-    variacionMensualIngresos,
+  construirSerieMensual,
+  variacionMensualIngresos,
 } from "../utils/finanzasCalculos";
+import { ordenarPorActividad } from "../utils/ordenMovimientos";
 
 export function useSerieMensual(meses = MESES_SERIE) {
   const { empresaId, rol } = useEmpresaActual();
@@ -52,8 +53,8 @@ export function useSerieMensual(meses = MESES_SERIE) {
         obtenerEgresos(empresaId, desde, hasta),
         obtenerIntentosImpresion(empresaId, desde, hasta),
       ]);
-      setIngresos(ingresosRows.map(mapIngresoDesdeDB));
-      setEgresos(egresosRows.map(mapEgresoDesdeDB));
+      setIngresos(ordenarPorActividad(ingresosRows.map(mapIngresoDesdeDB)));
+      setEgresos(ordenarPorActividad(egresosRows.map(mapEgresoDesdeDB)));
       setIntentos(intentosRows.map(mapIntentoImpresionDesdeDB));
     } catch (e: any) {
       setError(e?.message ?? "Error al cargar la tendencia financiera");

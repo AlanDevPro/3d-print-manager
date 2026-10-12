@@ -1,3 +1,8 @@
+// src/features/cotizacion/services/cotizacionService.ts
+//
+// 🆕 Manejo robusto y profesional: Soporte para imágenes locales (file://, content://)
+// y URLs públicas remotas (https://) al reutilizar piezas del historial.
+
 import { decode } from "base64-arraybuffer";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
@@ -17,7 +22,6 @@ interface GuardarCotizacionParams {
   clienteContacto: string | null;
   notas: string | null;
   impresoraId: string;
-  filamentoId: string;
   tiempoPreparacionMinutos: number;
   tiempoPostprocesadoMinutos: number;
   costoDisenoTotal?: number;
@@ -28,12 +32,20 @@ interface GuardarCotizacionParams {
 /**
  * Sube la foto de UNA pieza al bucket "empresa-assets", bajo
  * cotizacion-items/{userId}/{timestamp}_{uuid}.{ext}
+ *
+ * 🛡️ Validación profesional: Si la URI ya es una URL pública remota de Supabase
+ * (porque la pieza fue reutilizada del historial), omite la subida y devuelve la misma URL.
  */
 async function subirFotoPieza(
   userId: string,
   imagenUri: string,
 ): Promise<string | null> {
   try {
+    // Si ya es una URL de internet, no se vuelve a subir
+    if (imagenUri.startsWith("http://") || imagenUri.startsWith("https://")) {
+      return imagenUri;
+    }
+
     const cleanUri = imagenUri.split("?")[0];
     const fileExtension = cleanUri.split(".").pop()?.toLowerCase() || "jpg";
     const mimeType = fileExtension === "png" ? "image/png" : "image/jpeg";
@@ -70,9 +82,7 @@ async function subirFotoPieza(
 
 /**
  * 🔩 Busca en el catálogo de accesorios de la empresa uno con el mismo
- * nombre (sin importar mayúsculas/espacios); si no existe, lo crea con el
- * costo unitario indicado. Devuelve el id del accesorio a usar en
- * `cotizacion_item_accesorios`.
+ * nombre; si no existe, lo crea con el costo unitario indicado.
  */
 async function obtenerOCrearAccesorio(
   empresaId: string,
@@ -115,7 +125,6 @@ export async function guardarCotizacion({
   clienteContacto,
   notas,
   impresoraId,
-  filamentoId,
   tiempoPreparacionMinutos,
   tiempoPostprocesadoMinutos,
   costoDisenoTotal = 0,
@@ -151,7 +160,7 @@ export async function guardarCotizacion({
 
   if (errorCotizacion) throw errorCotizacion;
 
-  // 2. Subir la foto de CADA pieza en paralelo, mapeada por id
+  // 2. Procesar la foto de CADA pieza (validando si es local o remota en paralelo)
   const fotoPorPieza = new Map<string, string | null>();
   await Promise.all(
     piezasFotos.map(async ({ id, fotoUri }) => {
@@ -164,9 +173,8 @@ export async function guardarCotizacion({
     }),
   );
 
-  // 3. Insertar renglones — convirtiendo correctamente horas y minutos a formato decimal
-  const itemsAInsertar = resultado.piezas.map((pieza) => {
-    // 💡 Conversión profesional: Sumamos horas enteras + minutos convertidos a fracción de hora
+  // 3. Insertar renglones — cada uno con SU PROPIO filamento_id y su respectiva foto
+  const itemsAInsertar = resultado.piezas.map((pieza: any) => {
     const horasDecimales =
       (Number(pieza.tiempo_impresion_horas) || 0) +
       (Number(pieza.tiempo_impresion_minutos) || 0) / 60;
@@ -174,14 +182,11 @@ export async function guardarCotizacion({
     return {
       cotizacion_id: cotizacion.id,
       impresora_id: impresoraId,
-      filamento_id: filamentoId,
+      filamento_id: pieza.filamento_id,
       nombre_pieza: pieza.nombre_pieza,
       cantidad: pieza.cantidad,
       peso_gramos: pieza.peso_gramos,
-
-      // ✅ Enviamos el total combinado en formato decimal (ej: 0.25 para 15 min)
       tiempo_impresion_horas: horasDecimales,
-
       tiempo_preparacion_minutos: tiempoPreparacionMinutos,
       tiempo_postprocesado_minutos: tiempoPostprocesadoMinutos,
       costo_material: pieza.costo_material_unit,
@@ -194,8 +199,6 @@ export async function guardarCotizacion({
     };
   });
 
-  // .select("id") es necesario para poder vincular después cada renglón
-  // insertado con su(s) accesorio(s) en cotizacion_item_accesorios.
   const { data: itemsInsertados, error: errorItems } = await supabase
     .from("cotizacion_items")
     .insert(itemsAInsertar)
@@ -203,10 +206,7 @@ export async function guardarCotizacion({
 
   if (errorItems) throw errorItems;
 
-  // 4. 🔩 Accesorios: por cada pieza que tenga uno, se busca/crea en el
-  // catálogo `accesorios` de la empresa y se vincula al item recién creado
-  // en `cotizacion_item_accesorios`, guardando el costo aplicado en ese
-  // momento (por si el precio del catálogo cambia después).
+  // 4. 🔩 Accesorios por pieza
   if (empresaId) {
     const accesoriosAInsertar: Array<{
       cotizacion_item_id: string;
@@ -250,7 +250,7 @@ export async function guardarCotizacion({
 
       if (errorAccesorios) throw errorAccesorios;
     }
-  } else if (resultado.piezas.some((p) => p.tiene_accesorio)) {
+  } else if (resultado.piezas.some((p: any) => p.tiene_accesorio)) {
     console.warn(
       "⚠️ No se guardaron los accesorios de las piezas: falta empresaId en guardarCotizacion.",
     );

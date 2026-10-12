@@ -1,28 +1,43 @@
 // src/features/finanzas/services/finanzasService.ts
-//
-// Todas las consultas apuntan a tablas que existen en el esquema:
-// ingresos, egresos, pedidos, pedido_impresion_intentos, filamentos,
-// metas_financieras, configuracion_empresa, catalogo_productos.
-//
-// Ya no se consultan vistas (vista_finanzas_diario / vista_productos_rentabilidad /
-// vista_clientes_stats): la agregación se hace con los datos ya traídos.
 
 import { supabase } from "../../../../supabase/client";
 import { MESES_SERIE } from "../constantes";
 import { Periodo, RangoFechas } from "../types";
+import { inicioDiaLocal, sumarDias } from "../utils/fechasRango";
 import { aISO } from "../utils/finanzasFormato";
 
+/**
+ * true  -> la columna `fecha` de ingresos/egresos es timestamptz.
+ * false -> es de tipo `date`.
+ */
+const FECHA_ES_TIMESTAMP = false;
+
+/** Intervalo semiabierto [inicio, fin): incluye TODO el día `hasta`. */
+function limitesFecha(desde: string, hasta: string) {
+  const hastaExclusivo = sumarDias(hasta, 1);
+  return FECHA_ES_TIMESTAMP
+    ? { inicio: inicioDiaLocal(desde), fin: inicioDiaLocal(hastaExclusivo) }
+    : { inicio: desde, fin: hastaExclusivo };
+}
+
 // ---------------------------------------------------------------------------
-// Rangos de fechas
+// Rangos de fechas (`hasta` es INCLUSIVO)
 // ---------------------------------------------------------------------------
 export function obtenerRangoPeriodo(periodo: Periodo): RangoFechas {
   const hoy = new Date();
   let desde: Date;
 
   switch (periodo) {
-    case "semana":
-      desde = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 6);
+    case "semana": {
+      // Lunes a domingo, igual que el selector de la pantalla.
+      const offset = hoy.getDay() === 0 ? 6 : hoy.getDay() - 1;
+      desde = new Date(
+        hoy.getFullYear(),
+        hoy.getMonth(),
+        hoy.getDate() - offset,
+      );
       break;
+    }
     case "anio":
       desde = new Date(hoy.getFullYear(), 0, 1);
       break;
@@ -35,7 +50,6 @@ export function obtenerRangoPeriodo(periodo: Periodo): RangoFechas {
   return { desde: aISO(desde), hasta: aISO(hoy) };
 }
 
-/** Rango que cubre los últimos `meses` meses completos (incluido el actual). */
 export function obtenerRangoSerie(meses = MESES_SERIE): RangoFechas {
   const hoy = new Date();
   const desde = new Date(hoy.getFullYear(), hoy.getMonth() - (meses - 1), 1);
@@ -55,18 +69,29 @@ export async function obtenerIngresos(
   desde: string,
   hasta: string,
 ) {
+  const { inicio, fin } = limitesFecha(desde, hasta);
+
   const { data, error } = await supabase
     .from("ingresos")
     .select(
-      "id, concepto, monto, metodo, fecha, producto_id, clientes(nombre), catalogo_productos(nombre, categoria)",
+      "id, concepto, monto, metodo, fecha, created_at, producto_id, clientes(nombre), catalogo_productos(nombre, categoria)",
     )
     .eq("empresa_id", empresaId)
-    .gte("fecha", desde)
-    .lte("fecha", hasta)
-    .order("fecha", { ascending: false });
+    .gte("fecha", inicio)
+    .lt("fecha", fin)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
 
   if (error) throw error;
-  return data ?? [];
+
+  // CORRECCIÓN PROFESIONAL: Normalizamos el campo `metodo` a minúsculas
+  // para evitar fallos por mayúsculas ("QR" -> "qr") o espacios en blanco.
+  const ingresosNormalizados = (data ?? []).map((item: any) => ({
+    ...item,
+    metodo: item.metodo ? String(item.metodo).trim().toLowerCase() : "efectivo",
+  }));
+
+  return ingresosNormalizados;
 }
 
 export async function obtenerEgresos(
@@ -74,16 +99,23 @@ export async function obtenerEgresos(
   desde: string,
   hasta: string,
 ) {
+  const { inicio, fin } = limitesFecha(desde, hasta);
+
   const { data, error } = await supabase
     .from("egresos")
-    .select("id, concepto, categoria, monto, metodo, fecha")
+    .select("id, concepto, categoria, monto, metodo, fecha, created_at")
     .eq("empresa_id", empresaId)
-    .gte("fecha", desde)
-    .lte("fecha", hasta)
-    .order("fecha", { ascending: false });
+    .gte("fecha", inicio)
+    .lt("fecha", fin)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
 
   if (error) throw error;
-  return data ?? [];
+
+  return (data ?? []).map((item: any) => ({
+    ...item,
+    metodo: item.metodo ? String(item.metodo).trim().toLowerCase() : "efectivo",
+  }));
 }
 
 /** Saldo por cobrar: pedidos que aún no están pagados por completo. */
@@ -103,13 +135,16 @@ export async function obtenerCobrosPendientes(empresaId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Producción real (gramos / horas impresas)
+// Producción real
 // ---------------------------------------------------------------------------
 export async function obtenerIntentosImpresion(
   empresaId: string,
   desde: string,
   hasta: string,
 ) {
+  const inicio = inicioDiaLocal(desde);
+  const fin = inicioDiaLocal(sumarDias(hasta, 1));
+
   const { data, error } = await supabase
     .from("pedido_impresion_intentos")
     .select(
@@ -117,8 +152,8 @@ export async function obtenerIntentosImpresion(
     )
     .eq("empresa_id", empresaId)
     .not("finalizado_at", "is", null)
-    .gte("finalizado_at", `${desde}T00:00:00`)
-    .lte("finalizado_at", `${hasta}T23:59:59`)
+    .gte("finalizado_at", inicio)
+    .lt("finalizado_at", fin)
     .order("finalizado_at", { ascending: true });
 
   if (error) throw error;
@@ -128,23 +163,21 @@ export async function obtenerIntentosImpresion(
 // ---------------------------------------------------------------------------
 // Rentabilidad por producto (Pareto)
 // ---------------------------------------------------------------------------
-/**
- * Ingresos agrupados por producto en el rango indicado.
- * Se usa `ingresos.producto_id` -> `catalogo_productos`, sin vistas.
- */
 export async function obtenerRankingProductos(
   empresaId: string,
   desde: string,
   hasta: string,
   limite = 8,
 ) {
+  const { inicio, fin } = limitesFecha(desde, hasta);
+
   const { data, error } = await supabase
     .from("ingresos")
     .select("monto, producto_id, catalogo_productos(nombre, categoria)")
     .eq("empresa_id", empresaId)
     .not("producto_id", "is", null)
-    .gte("fecha", desde)
-    .lte("fecha", hasta);
+    .gte("fecha", inicio)
+    .lt("fecha", fin);
 
   if (error) throw error;
 

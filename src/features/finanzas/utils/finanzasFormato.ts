@@ -76,7 +76,10 @@ export function ultimasClavesMes(n: number, referencia = new Date()): string[] {
   return claves;
 }
 
-/** Fecha local en formato YYYY-MM-DD (evita el corrimiento de toISOString). */
+/**
+ * Fecha local robusta en formato YYYY-MM-DD.
+ * Previene el corrimiento de UTC (crucial en horarios nocturnos de Latinoamérica).
+ */
 export function aISO(fecha: Date): string {
   const y = fecha.getFullYear();
   const m = String(fecha.getMonth() + 1).padStart(2, "0");

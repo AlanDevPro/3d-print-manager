@@ -20,9 +20,9 @@ export interface PiezaFormState {
   tiempo_impresion_horas: string;
   tiempo_impresion_minutos: string;
   foto_pieza: string;
+  // 🎨 Filamento específico seleccionado para esta pieza (Mejora profesional multi-material)
+  filamento_id: string;
   // 🔩 Accesorio opcional de esta pieza (tornillos, insertos, imanes, etc.)
-  // "tiene_accesorio" se maneja como string ("true" | "false") para ser
-  // compatible con el resto de campos del formulario (todos string).
   tiene_accesorio: string;
   accesorio_nombre: string;
   accesorio_costo_unitario: string;
@@ -34,7 +34,7 @@ export interface CotizarFormState {
   nombre_cliente: string;
   telefono_cliente: string;
   impresora_id: string;
-  filamento_id: string;
+  filamento_id: string; // Filamento por defecto general
   regla_margen_id: string;
   margen_ganancia_pct: string;
   porcentaje_riesgo: string;
@@ -58,6 +58,8 @@ export interface PiezaCotizacionInput {
   peso_gramos: number;
   tiempo_impresion_horas: number;
   tiempo_impresion_minutos?: number;
+  // 🎨 Filamento específico de esta pieza
+  filamento_id: string;
   // 🔩 Accesorio opcional de esta pieza (costo aparte, no se le aplica utilidad).
   tiene_accesorio?: boolean;
   accesorio_nombre?: string;
@@ -70,7 +72,8 @@ export interface CotizacionMultiItemInput {
   tiempo_preparacion_minutos?: number;
   tiempo_postprocesado_minutos?: number;
   impresora: Impresora;
-  filamento: Filamento;
+  // 🎨 Lista de filamentos disponibles utilizados en el proyecto (multi-material)
+  filamentos: Filamento[];
   porcentaje_riesgo?: number;
   precio_personalizacion?: number;
   regla_margen_id?: string;
@@ -130,6 +133,9 @@ export interface DesglosePiezaResultado {
   tiempo_impresion_horas: number;
   tiempo_impresion_minutos: number;
 
+  // 🎨 Filamento específico asignado a esta pieza
+  filamento_id: string;
+
   // Costos unitarios (por 1 unidad de esta pieza)
   costo_material_unit: number;
   costo_mano_obra_unit: number;
@@ -187,6 +193,28 @@ export interface ResultadoCotizacion {
   costo_adicional_accesorios?: number;
   /** NUEVO: desglose individual de cada pieza cotizada */
   piezas: DesglosePiezaResultado[];
+}
+
+// ==========================================
+// NUEVO: HISTORIAL DE PIEZAS COTIZADAS
+// ==========================================
+
+export interface CotizacionItemHistorial {
+  id: string;
+  nombre_pieza: string;
+  peso_gramos: number;
+  cantidad: number;
+  tiempo_impresion_horas: number; // horas enteras
+  tiempo_impresion_minutos: number; // minutos restantes
+  imagen_url: string | null;
+  filamento_id: string | null;
+  filamento_nombre: string | null;
+  tiene_accesorio: boolean;
+  accesorio_nombre?: string;
+  accesorio_costo_unitario?: number;
+  accesorio_descripcion?: string;
+  fecha: string; // created_at de la cotización
+  cliente_nombre?: string;
 }
 
 // ==========================================

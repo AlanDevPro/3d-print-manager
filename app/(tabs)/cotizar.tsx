@@ -19,7 +19,6 @@ import { useAutoCalculoCotizacion } from "@/features/cotizacion/hooks/useAutoCal
 import { useCotizacion } from "@/features/cotizacion/hooks/useCotizacion";
 import { useEnviarVoucherCliente } from "@/features/cotizacion/hooks/useEnviarVoucherCliente";
 import { useValidacionSecuencial } from "@/features/cotizacion/hooks/useValidacionSecuencial";
-//import { buildEspecificaciones } from "@/features/cotizacion/utils/buildEspecificaciones";
 import { Filamento, Impresora } from "@/features/materiales/types";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -84,7 +83,6 @@ export default function CotizarScreen() {
   const { enviar: handleEnviarWhatsapp } = useEnviarVoucherCliente({
     resultado: cotizacion.resultado,
     cantidad: validacion.cantidadTotal,
-    //especificaciones,
     clienteId: cotizacion.form.cliente_id,
     nombreCliente: cotizacion.form.nombre_cliente,
     telefonoCliente: cotizacion.form.telefono_cliente,
@@ -100,7 +98,7 @@ export default function CotizarScreen() {
     validacion.todoValido && validacion.clienteValido && resultadoListo;
 
   const motivoDeshabilitado = !validacion.todoValido
-    ? "Completa los 6 pasos de la cotización para habilitar el envío."
+    ? "Completa los pasos de la cotización para habilitar el envío."
     : !resultadoListo
       ? "Espera a que termine el cálculo de la cotización."
       : !validacion.clienteValido
@@ -120,7 +118,12 @@ export default function CotizarScreen() {
         piezas={cotizacion.piezas}
         piezaActivaId={cotizacion.piezaActivaId}
         updatePiezaField={cotizacion.updatePiezaField}
-        agregarPieza={cotizacion.agregarPieza}
+        // 🛠️ Funciones y estados del historial conectados correctamente:
+        agregarPiezaNueva={cotizacion.agregarPiezaNueva}
+        agregarPiezaDesdeHistorial={cotizacion.agregarPiezaDesdeHistorial}
+        aplicarPiezaDeHistorial={cotizacion.aplicarPiezaDeHistorial}
+        cancelarBusquedaHistorial={cotizacion.cancelarBusquedaHistorial}
+        piezasPendientesHistorial={cotizacion.piezasPendientesHistorial}
         eliminarPieza={cotizacion.eliminarPieza}
         seleccionarPieza={cotizacion.seleccionarPieza}
         impresoras={impresorasList as any}
@@ -129,6 +132,7 @@ export default function CotizarScreen() {
         cargandoDatos={cotizacion.cargandoDatos}
         calculando={cotizacion.calculando}
         error={cotizacion.error}
+        empresaId={cotizacion.empresaId}
         validacion={validacion}
         esPersonalizado={esPersonalizado}
         onTogglePersonalizado={setEsPersonalizado}
@@ -163,8 +167,8 @@ export default function CotizarScreen() {
             <Text
               style={[styles.placeholderDesc, { color: theme.textSecondary }]}
             >
-              El precio se calculará automáticamente cuando completes los 6
-              pasos del formulario, incluyendo la selección del filamento y la
+              El precio se calculará automáticamente cuando completes los pasos
+              del formulario, incluyendo la selección del filamento y la
               impresora.
             </Text>
           </View>
@@ -192,7 +196,6 @@ export default function CotizarScreen() {
           <CotizacionResumenCard
             resultado={cotizacion.resultado}
             cantidad={validacion.cantidadTotal}
-            //especificaciones={especificaciones}
             clienteId={cotizacion.form.cliente_id}
             nombreCliente={cotizacion.form.nombre_cliente}
             telefonoCliente={cotizacion.form.telefono_cliente}

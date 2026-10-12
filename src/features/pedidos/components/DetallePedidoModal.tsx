@@ -118,14 +118,12 @@ export function DetallePedidoModal({
     [],
   );
 
-  // 🔧 Con el fix en verificar_pago_pedido (SQL), un pedido con pago
-  // verificado e impresora ocupada llega directo con estado = 'en_cola'.
-  // Se mantiene el chequeo de "pendiente + verificado" solo como red de
-  // seguridad para pedidos verificados antes de este cambio.
+  // 🔧 Mejora 1: Se incluye "listo" para que la sección de impresión/historial mantenga consistencia
   const mostrarSeccionImpresion =
     !!pedido &&
     (pedido.estado === "en_impresion" ||
       pedido.estado === "en_cola" ||
+      pedido.estado === "listo" ||
       (pedido.estado === "pendiente" && pedido.pago?.verificado));
 
   return (
@@ -230,6 +228,7 @@ export function DetallePedidoModal({
 
           {mostrarSeccionImpresion && (
             <SeccionPedidoEnImpresion
+              key={pedido.id}
               theme={theme}
               pedido={pedido}
               onCambio={async () => {

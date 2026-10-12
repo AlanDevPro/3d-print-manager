@@ -45,12 +45,15 @@ export default function PedidosScreen() {
     cargandoConfirmacion,
   } = usePedidoActions(actualizarPedidoLocal, recargar);
 
-  // 2. Derivar la referencia viva del pedido directamente desde la lista global 'pedidos'
-  // Si cambia el estado en usePedidos, useMemo recalcula instantáneamente la nueva referencia
+  // 2. Derivar la referencia viva buscando de forma segura en ambas listas
   const pedidoActivo = useMemo(() => {
     if (!pedidoActivoId) return null;
-    const listaMaestra = pedidos ?? pedidosFiltrados;
-    return listaMaestra.find((p) => p.id === pedidoActivoId) ?? null;
+    // Buscamos primero en la lista filtrada y como respaldo en la lista global
+    return (
+      pedidosFiltrados.find((p) => p.id === pedidoActivoId) ||
+      pedidos.find((p) => p.id === pedidoActivoId) ||
+      null
+    );
   }, [pedidos, pedidosFiltrados, pedidoActivoId]);
 
   const getEmptyStateProps = () => {

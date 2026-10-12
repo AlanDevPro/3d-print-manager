@@ -8,17 +8,22 @@ export const ESTADO_IMPRESORA_CFG: Record<
 > = {
   imprimiendo: {
     label: "Imprimiendo",
-    color: "#3B82F6",
+    color: "#3B82F6", // Azul
     icono: "print-outline",
+  },
+  disponible: {
+    label: "Disponible",
+    color: "#10B981", // Verde (Estado que faltaba y causaba el error)
+    icono: "checkmark-circle-outline",
   },
   inactiva: {
     label: "Inactiva",
-    color: "#9CA3AF",
+    color: "#9CA3AF", // Gris
     icono: "pause-circle-outline",
   },
   mantenimiento: {
     label: "En Mantenimiento",
-    color: "#F59E0B",
+    color: "#F59E0B", // Ámbar / Naranja
     icono: "build-outline",
   },
 };

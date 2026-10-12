@@ -1,6 +1,10 @@
 export type SubPestanaInventario = "filamentos" | "piezas" | "impresoras";
 
-export type EstadoImpresora = "imprimiendo" | "inactiva" | "mantenimiento";
+export type EstadoImpresora =
+  | "imprimiendo"
+  | "disponible"
+  | "inactiva"
+  | "mantenimiento";
 
 export type Filamento = {
   id: string;

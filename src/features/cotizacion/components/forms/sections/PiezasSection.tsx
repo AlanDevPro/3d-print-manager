@@ -1,41 +1,65 @@
 // src/features/cotizacion/components/forms/sections/PiezasSection.tsx
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { SeccionErroresInline } from "@/components/ui/SeccionErroresInline";
-import type { UseCotizacionReturn } from "@/features/cotizacion/hooks/useCotizacion";
+import type {
+  CotizacionItemHistorial,
+  PiezaFormState,
+} from "@/features/cotizacion/types";
+import type { MaterialItem } from "@/features/cotizacion/types/formTypes";
 import type { ErrorCampo } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";
 import { useTheme } from "@/hooks/useTheme";
 
 import { PiezaCamposForm } from "./PiezaCamposForm";
+import { PiezaOrigenMenu } from "./PiezaOrigenMenu";
 import { PiezaTabsBar } from "./PiezaTabsBar";
 
-type PiezasSectionProps = Pick<
-  UseCotizacionReturn,
-  | "piezas"
-  | "piezaActivaId"
-  | "updatePiezaField"
-  | "agregarPieza"
-  | "eliminarPieza"
-  | "seleccionarPieza"
-> & {
+interface PiezasSectionProps {
+  piezas: PiezaFormState[];
+  piezaActivaId: string;
+  updatePiezaField: (
+    id: string,
+    field: keyof Omit<PiezaFormState, "id">,
+    value: string,
+  ) => void;
+  eliminarPieza: (id: string) => void;
+  seleccionarPieza: (id: string) => void;
+  agregarPiezaNueva: () => void;
+  agregarPiezaDesdeHistorial: () => void;
+  aplicarPiezaDeHistorial: (id: string, item: CotizacionItemHistorial) => void;
+  cancelarBusquedaHistorial: (id: string) => void;
+  piezasPendientesHistorial?: Set<string>;
+  materiales: MaterialItem[];
+  empresaId?: string | null;
   errores?: ErrorCampo[];
   completo?: boolean;
-};
+}
 
 export function PiezasSection({
-  piezas,
+  piezas = [],
   piezaActivaId,
   updatePiezaField,
-  agregarPieza,
   eliminarPieza,
   seleccionarPieza,
+  // 🛡️ Asignaciones con programación defensiva ante posibles undefined
+  agregarPiezaNueva = () => {},
+  agregarPiezaDesdeHistorial = () => {},
+  aplicarPiezaDeHistorial = () => {},
+  cancelarBusquedaHistorial = () => {},
+  piezasPendientesHistorial = new Set(),
+  materiales,
+  empresaId,
   errores = [],
   completo = false,
 }: PiezasSectionProps) {
   const { theme } = useTheme();
+  const [menuVisible, setMenuVisible] = useState(false);
   const piezaActiva = piezas.find((p) => p.id === piezaActivaId) ?? piezas[0];
+  const activaEnHistorial = piezaActiva
+    ? piezasPendientesHistorial.has(piezaActiva.id)
+    : false;
 
   return (
     <View
@@ -74,7 +98,7 @@ export function PiezasSection({
         </View>
         <Pressable
           style={[styles.addBtn, { backgroundColor: theme.primary }]}
-          onPress={agregarPieza}
+          onPress={() => setMenuVisible(true)}
         >
           <Ionicons name="add-outline" size={16} color="#FFFFFF" />
           <Text style={styles.addBtnText}>Otra pieza</Text>
@@ -89,14 +113,22 @@ export function PiezasSection({
       />
 
       {piezaActiva && (
-        <PiezaCamposForm pieza={piezaActiva} onUpdateField={updatePiezaField} />
+        <PiezaCamposForm
+          pieza={piezaActiva}
+          onUpdateField={updatePiezaField}
+          materiales={materiales}
+          empresaId={empresaId}
+          enModoHistorial={activaEnHistorial}
+          onSeleccionarDeHistorial={aplicarPiezaDeHistorial}
+          onCancelarHistorial={cancelarBusquedaHistorial}
+        />
       )}
 
       <SeccionErroresInline
         errores={errores}
         resumen={
           errores.length > 1
-            ? `Faltan ${errores.length} datos en tus piezas para poder elegir el filamento.`
+            ? `Faltan ${errores.length} datos en tus piezas para poder continuar.`
             : undefined
         }
       />
@@ -105,10 +137,17 @@ export function PiezasSection({
         <View style={styles.okRow}>
           <Ionicons name="checkmark-circle" size={16} color="#16A34A" />
           <Text style={[styles.okText, { color: "#16A34A" }]}>
-            Piezas completas. Ya puedes seleccionar el filamento.
+            Piezas completas. Ya puedes continuar.
           </Text>
         </View>
       )}
+
+      <PiezaOrigenMenu
+        visible={menuVisible}
+        onCerrar={() => setMenuVisible(false)}
+        onNuevaPieza={agregarPiezaNueva}
+        onPiezaExistente={agregarPiezaDesdeHistorial}
+      />
     </View>
   );
 }
@@ -146,11 +185,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   addBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  okRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-  },
+  okRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
   okText: { fontSize: 12, fontWeight: "600" },
 });

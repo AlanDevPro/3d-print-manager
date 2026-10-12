@@ -1,3 +1,19 @@
+// src/features/cotizacion/utils/calcularCotizacion.ts
+//
+// 🆕 Cambio principal: `item.filamento` (uno solo, global) fue reemplazado por
+// `item.filamentos` (catálogo completo). Cada pieza trae su propio
+// `filamento_id` y este archivo resuelve el filamento correspondiente DENTRO
+// del map de piezas, por lo que el costo de material/depreciación de cada
+// pieza usa su propio material (PLA, PETG, etc.) en vez de uno compartido.
+//
+// ⚠️ Ajusta en tu `types/index.ts`:
+//   - `PiezaInput` (o como se llame el item de `piezas` en CotizacionMultiItemInput):
+//       agrega `filamento_id: string;`
+//   - `CotizacionMultiItemInput`: cambia `filamento: FilamentoItem;`
+//       por `filamentos: FilamentoItem[];`
+//   - `DesglosePiezaResultado`: agrega `filamento_id: string;`
+//       (útil para guardar el material real de cada pieza en cotizacion_items)
+
 import {
   ConfiguracionEmpresa,
   CotizacionMultiItemInput,
@@ -46,7 +62,7 @@ export function calcularCotizacion(
     tiempo_preparacion_minutos = 0,
     tiempo_postprocesado_minutos = 0,
     impresora,
-    filamento,
+    filamentos, // 🆕 catálogo completo — antes era `filamento` (uno solo)
     porcentaje_riesgo = 0,
     precio_personalizacion = 0,
     regla_margen_id,
@@ -57,10 +73,10 @@ export function calcularCotizacion(
   }
 
   // --------------------------------------------------------------------
-  // Tarifas base (compartidas por todas las piezas)
+  // Tarifas base COMPARTIDAS por todas las piezas (impresora y mano de obra
+  // siguen siendo globales a la cotización; solo el material cambió a ser
+  // por pieza).
   // --------------------------------------------------------------------
-  const capacidadRollo = Number(filamento?.capacidad_rollo_gramos || 0);
-  const costoCompraFilamento = Number(filamento?.costo_compra || 0);
   const tasaHoraHombre = Number(config?.costo_mano_obra_hora || 0);
   const vidaUtilHoras = Number(impresora?.vida_util_horas || 0);
   const costoCompraImpresora = Number(impresora?.costo_compra || 0);
@@ -75,16 +91,31 @@ export function calcularCotizacion(
   // --------------------------------------------------------------------
   // 1. COSTOS DIRECTOS POR PIEZA (Material, Depreciación y Energía)
   //
-  //    ⚠️ IMPORTANTE: peso_gramos y tiempo_impresion_* que llegan del
-  //    formulario ya representan el TOTAL del lote de esa pieza (ej: el
-  //    peso combinado de los 14 llaveros impresos juntos, y la duración
-  //    total de esa impresión). Por eso NO se multiplican por `cantidad`
-  //    para calcular material/depreciación/energía: `cantidad` aquí solo
-  //    sirve para (a) contar cuántas unidades de esa pieza se cotizan y
-  //    (b) multiplicar el costo del accesorio, que sí es por unidad física.
+  //    ⚠️ peso_gramos y tiempo_impresion_* del formulario representan el
+  //    TOTAL del lote de esa pieza, por eso NO se multiplican por
+  //    `cantidad` para material/depreciación/energía.
+  //
+  //    🆕 El material de cada pieza ahora se resuelve aquí, buscando
+  //    `p.filamento_id` dentro de `filamentos` (catálogo completo).
   // --------------------------------------------------------------------
   const piezasCalculadas = piezas.map((p, idx) => {
     const id = p.id || `pieza-${idx + 1}`;
+    const etiqueta = p.nombre_pieza || `Pieza ${idx + 1}`;
+
+    const filamentoPieza = filamentos.find((f: any) => f.id === p.filamento_id);
+    if (!filamentoPieza) {
+      throw new Error(
+        `${etiqueta}: no tiene un material/filamento válido seleccionado.`,
+      );
+    }
+
+    const capacidadRollo = Number(
+      (filamentoPieza as any).capacidad_rollo_gramos || 0,
+    );
+    const costoCompraFilamento = Number(
+      (filamentoPieza as any).costo_compra || 0,
+    );
+
     const cantidadNum = Math.max(1, Number(p.cantidad) || 1);
     const pesoGramosNum = Number(p.peso_gramos) || 0; // peso TOTAL del lote
     const horasImpresionTotal =
@@ -108,7 +139,7 @@ export function calcularCotizacion(
       costo_material_total + costo_depreciacion_total + costo_energia_total;
 
     // 🔩 Accesorio de la pieza (opcional): SÍ se multiplica por cantidad,
-    // porque cada unidad física (cada llavero) lleva su propio accesorio.
+    // porque cada unidad física lleva su propio accesorio.
     const tieneAccesorio = Boolean(
       p.tiene_accesorio && p.accesorio_nombre?.trim(),
     );
@@ -124,9 +155,8 @@ export function calcularCotizacion(
       peso_gramos: pesoGramosNum,
       tiempo_impresion_horas: Number(p.tiempo_impresion_horas) || 0,
       tiempo_impresion_minutos: Number(p.tiempo_impresion_minutos) || 0,
-      // Los campos "_unit" son el promedio POR PIEZA INDIVIDUAL (para
-      // reportes y para guardarse en cotizacion_items): se obtienen
-      // repartiendo el costo total del lote entre la cantidad de piezas.
+      filamento_id: p.filamento_id, // 🆕 se guarda para persistir el material real de esta pieza
+      // Los campos "_unit" son el promedio POR PIEZA INDIVIDUAL.
       costo_material_unit:
         cantidadNum > 0 ? costo_material_total / cantidadNum : 0,
       costo_amortizacion_unit:
@@ -151,8 +181,6 @@ export function calcularCotizacion(
 
   // --------------------------------------------------------------------
   // 2. MANO DE OBRA: Costo FIJO del proyecto (calculado una sola vez).
-  //    tiempo_preparacion_minutos llega desde config.tiempo_dedicacion_minutos
-  //    (ver useCotizacion.ts), o el valor que el usuario haya ajustado.
   // --------------------------------------------------------------------
   const costo_mano_obra_total = horasTrabajoManual * tasaHoraHombre;
 
@@ -169,15 +197,11 @@ export function calcularCotizacion(
     0,
   );
 
-  // El peso total del proyecto ya NO se multiplica por cantidad: cada
-  // p.peso_gramos ya es el total del lote de esa pieza.
   const pesoTotalGramos = piezasCalculadas.reduce(
     (acc, p) => acc + p.peso_gramos,
     0,
   );
 
-  // Suma de accesorios de TODAS las piezas que los tengan. Es un costo
-  // aparte: no forma parte del costo directo ni de la base de riesgo/utilidad.
   const costoAccesoriosTotalProyecto = piezasCalculadas.reduce(
     (acc, p) => acc + p.costo_accesorio_total,
     0,
@@ -224,7 +248,6 @@ export function calcularCotizacion(
 
   // --------------------------------------------------------------------
   // 5. Prorrateo informativo por pieza (Mano de obra, riesgo, utilidad).
-  //    El costo de accesorio NO se prorratea: pertenece 100% a su propia pieza.
   // --------------------------------------------------------------------
   const piezasResultado: DesglosePiezaResultado[] = piezasCalculadas.map(
     (p) => {
@@ -240,7 +263,6 @@ export function calcularCotizacion(
       const monto_ganancia_pieza = monto_ganancia_total * proporcion;
       const precio_personalizacion_pieza = personalizacionNum * proporcion;
 
-      // El accesorio de esta pieza (si lo tiene) se suma directo, sin prorratear.
       const precio_total_pieza =
         costo_base_pieza +
         monto_ganancia_pieza +

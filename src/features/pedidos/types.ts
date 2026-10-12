@@ -20,12 +20,16 @@ export type ResultadoIntento =
   | "completado"
   | "fallido";
 
+/** Estado de una pieza (cotizacion_item) dentro del flujo de impresión. */
+export type EstadoPieza = "pendiente" | "imprimiendo" | "fallida" | "lista";
+
 // ==========================================
 // INTENTOS E INFORMACIÓN DE IMPRESIÓN
 // ==========================================
 
 export interface IntentoImpresion {
   id: string;
+  itemId: string | null;
   gramosPlanificados: number;
   horasPlanificadas: number;
   gramosReales: number | null;
@@ -35,12 +39,27 @@ export interface IntentoImpresion {
   finalizadoAt: string | null;
 }
 
+/** Una pieza del pedido con su propio estado de impresión. */
+export interface PiezaImpresion {
+  itemId: string;
+  nombre: string;
+  unidades: number;
+  /** Gramos TOTALES de la pieza (todas sus unidades). */
+  gramosTotales: number;
+  /** Horas TOTALES de la pieza (todas sus unidades). */
+  horasTotales: number;
+  impresoraId: string | null;
+  impresoraNombre: string | null;
+  impresoraEstado: string | null;
+  filamentoMaterial: string | null;
+  filamentoColor: string | null;
+  estado: EstadoPieza;
+  intentoActual: IntentoImpresion | null;
+  iniciadoAt: string | null;
+}
+
 export interface ImpresionInfo {
-  // 🔧 FIX: antes no existía este campo. useImpresionPedido intentaba
-  // reconstruirlo leyendo relaciones crudas (pedido.cotizaciones...,
-  // pedido.pedido_impresion_intentos...) que el mapper NO copia al objeto
-  // Pedido final. Resultado: impresoraId siempre undefined y por lo tanto
-  // nunca se podía detectar/consultar qué otro pedido ocupa la impresora.
+  // Datos "resumen" del pedido (pieza de referencia), por compatibilidad
   impresoraId: string | null;
   impresoraNombre: string | null;
   impresoraEstado: string | null;
@@ -52,6 +71,9 @@ export interface ImpresionInfo {
   fechaInicioImpresion: string | null;
   fechaEstimadaListo: string | null;
   intentoActual: IntentoImpresion | null;
+
+  /** Detalle por pieza: base de la sección "Pedido en impresión". */
+  piezas: PiezaImpresion[];
 }
 
 // ==========================================
@@ -81,10 +103,13 @@ export interface FilamentoRelacionRow {
 
 export interface CotizacionItemRow {
   id: string;
+  /** Alias en el select (ver CAMPO_NOMBRE_ITEM en pedidosService). */
+  nombre?: string | null;
   peso_gramos: number | null;
   tiempo_impresion_horas: number | null;
   cantidad: number | null;
   imagen_url: string | null;
+  created_at?: string | null;
   impresoras: ImpresoraRelacionRow | null;
   filamentos: FilamentoRelacionRow | null;
 }
@@ -97,6 +122,7 @@ export interface CotizacionRelacionRow {
 
 export interface PedidoImpresionIntentoRow {
   id: string;
+  cotizacion_item_id: string | null;
   gramos_planificados: number;
   horas_planificadas: number;
   gramos_reales: number | null;
@@ -107,6 +133,24 @@ export interface PedidoImpresionIntentoRow {
   created_at?: string;
   impresoras: ImpresoraRelacionRow | null;
   filamentos: FilamentoRelacionRow | null;
+}
+
+/** Intento en progreso de OTRO trabajo que ocupa una impresora. */
+export interface OcupanteImpresoraRow {
+  id: string;
+  pedido_id: string;
+  cotizacion_item_id: string | null;
+  gramos_planificados: number;
+  horas_planificadas: number;
+  iniciado_at: string | null;
+  impresoras: ImpresoraRelacionRow | null;
+  filamentos: FilamentoRelacionRow | null;
+  cotizacion_items: { id: string; nombre?: string | null } | null;
+  pedidos: {
+    id: string;
+    codigo_pedido: number;
+    pieza_descripcion: string;
+  } | null;
 }
 
 export interface PedidoChecklistItemRow {

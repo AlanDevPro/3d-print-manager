@@ -1,64 +1,93 @@
-import { useCallback, useEffect, useState } from "react";
+// src/features/finanzas/hooks/useMovimientosPorMes.ts
+//
+// Hook base por rango de fechas + envoltorio para un mes puntual.
+// El envoltorio de semana vive en useMovimientosPorSemana.ts.
 
-// ⚠️ Ajusta esta ruta si tu cliente de Supabase vive en otro archivo (ej. "@/src/config/supabase")
-import { supabase } from "@/config/supabase";
 import { useEmpresaActual } from "@/context/EmpresaContext";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { mapEgresoDesdeDB, mapIngresoDesdeDB } from "../mappers/finanzasMapper";
+import { obtenerEgresos, obtenerIngresos } from "../services/finanzasService";
 import { EgresoUI, IngresoUI } from "../types";
+import { aISOLocal } from "../utils/fechasRango";
+import { puedeVerFinanzas } from "../utils/finanzasAcceso";
+import { ordenarPorActividad } from "../utils/ordenMovimientos";
 
-type TipoMovimiento = "ingreso" | "egreso";
-
-const TABLA: Record<TipoMovimiento, string> = {
-  ingreso: "ingresos",
-  egreso: "egresos",
-};
-
-function rangoDelMes(anio: number, mes: number) {
-  const inicio = new Date(anio, mes, 1);
-  const fin = new Date(anio, mes + 1, 1);
-  const aIso = (f: Date) => f.toISOString().slice(0, 10);
-  return { desde: aIso(inicio), hasta: aIso(fin) };
-}
+export type TipoMovimiento = "ingreso" | "egreso";
 
 /**
- * Trae los movimientos de un mes puntual (anio/mes 0-11).
- * ⚠️ Si ya tienes un mapper propio (ej. mapIngresoDbToUI) para pasar de fila de BD a
- * IngresoUI/EgresoUI, reemplaza el `data as ...` de abajo por ese mapper para mantener
- * consistencia con useFinanzasResumen.
+ * Trae y ordena movimientos entre dos fechas locales "YYYY-MM-DD"
+ * (ambas inclusivas). `habilitado=false` evita consultas innecesarias.
  */
-export function useMovimientosPorMes(
+export function useMovimientosPorRango(
   tipo: TipoMovimiento,
-  anio: number,
-  mes: number,
+  desde: string,
+  hasta: string,
+  habilitado = true,
 ) {
-  // ⚠️ Ajusta "empresa.id" si tu EmpresaContext expone el id con otro nombre
-  const { empresa } = useEmpresaActual() as any;
-  const empresaId = empresa?.id;
-
+  const { empresaId, rol } = useEmpresaActual();
   const [movimientos, setMovimientos] = useState<(IngresoUI | EgresoUI)[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(habilitado);
+  const [error, setError] = useState<string | null>(null);
+
+  // Evita que una respuesta lenta pise a una más nueva.
+  const ultimaPeticion = useRef(0);
 
   const cargar = useCallback(async () => {
-    if (!empresaId) return;
-    setLoading(true);
-    const { desde, hasta } = rangoDelMes(anio, mes);
-
-    const { data, error } = await supabase
-      .from(TABLA[tipo])
-      .select("*")
-      .eq("empresa_id", empresaId)
-      .gte("fecha", desde)
-      .lt("fecha", hasta)
-      .order("fecha", { ascending: false });
-
-    if (!error && data) {
-      setMovimientos(data as (IngresoUI | EgresoUI)[]);
+    if (
+      !habilitado ||
+      !empresaId ||
+      !desde ||
+      !hasta ||
+      !puedeVerFinanzas(rol)
+    ) {
+      setLoading(false);
+      return;
     }
-    setLoading(false);
-  }, [tipo, anio, mes, empresaId]);
+
+    const id = ++ultimaPeticion.current;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const rows =
+        tipo === "ingreso"
+          ? (await obtenerIngresos(empresaId, desde, hasta)).map(
+              mapIngresoDesdeDB,
+            )
+          : (await obtenerEgresos(empresaId, desde, hasta)).map(
+              mapEgresoDesdeDB,
+            );
+      if (id === ultimaPeticion.current) setMovimientos(rows);
+    } catch (e: any) {
+      if (id === ultimaPeticion.current) {
+        setError(e?.message ?? "Error al cargar los movimientos");
+        setMovimientos([]);
+      }
+    } finally {
+      if (id === ultimaPeticion.current) setLoading(false);
+    }
+  }, [tipo, desde, hasta, habilitado, empresaId, rol]);
 
   useEffect(() => {
     cargar();
   }, [cargar]);
 
-  return { movimientos, loading, refetch: cargar };
+  const ordenados = useMemo(
+    () => ordenarPorActividad(movimientos),
+    [movimientos],
+  );
+
+  return { movimientos: ordenados, loading, error, refetch: cargar };
+}
+
+/** Mes puntual (mes 0-11). */
+export function useMovimientosPorMes(
+  tipo: TipoMovimiento,
+  anio: number,
+  mes: number,
+  habilitado = true,
+) {
+  const desde = aISOLocal(new Date(anio, mes, 1));
+  const hasta = aISOLocal(new Date(anio, mes + 1, 0)); // último día del mes
+  return useMovimientosPorRango(tipo, desde, hasta, habilitado);
 }
