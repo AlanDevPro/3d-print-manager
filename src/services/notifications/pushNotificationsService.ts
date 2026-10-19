@@ -1,5 +1,4 @@
 // src/services/notifications/pushNotificationsService.ts
-
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import { useEffect, useRef } from "react";
@@ -30,7 +29,6 @@ try {
 
 /**
  * Configura el canal de notificaciones predeterminado para Android.
- * Se omite la propiedad 'sound' para que Android utilice su sonido de sistema por defecto.
  */
 export async function configurarCanalAndroid() {
   if (Platform.OS === "android" && Notifications) {
@@ -72,7 +70,6 @@ export async function registrarPushToken(userId: string, empresaId: string) {
       return;
     }
 
-    // Extraer de forma robusta el projectId de EAS configurado en app.json
     const projectId =
       Constants.expoConfig?.extra?.eas?.projectId ??
       Constants.easConfig?.projectId;
@@ -84,13 +81,11 @@ export async function registrarPushToken(userId: string, empresaId: string) {
       return;
     }
 
-    // Obtener el token de Expo enviando explícitamente el projectId de EAS
     const tokenData = await notifs.getExpoPushTokenAsync({
       projectId: projectId,
     });
     const expoPushToken = tokenData.data;
 
-    // Guardar o actualizar en Supabase el token vinculado al usuario y taller
     const { error } = await supabase.from("push_tokens").upsert(
       {
         user_id: userId,
@@ -111,7 +106,7 @@ export async function registrarPushToken(userId: string, empresaId: string) {
 }
 
 /**
- * Hook auxiliar para configurar los listeners de notificaciones (clics y recepción en primer plano)
+ * Hook auxiliar para configurar los listeners de notificaciones
  */
 export function usePushNotificationsSetup(
   onNotificationClick?: (data: any) => void,
@@ -123,13 +118,11 @@ export function usePushNotificationsSetup(
     if (!Notifications || Constants.executionEnvironment === "storeClient")
       return;
 
-    // Se dispara cuando llega una notificación mientras la app está abierta
     notificationListener.current =
       Notifications.addNotificationReceivedListener((notification) => {
         console.log("Notificación recibida en primer plano:", notification);
       });
 
-    // Se dispara cuando el usuario interactúa con la notificación
     responseListener.current =
       Notifications.addNotificationResponseReceivedListener((response) => {
         const data = response.notification.request.content.data;

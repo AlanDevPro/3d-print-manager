@@ -4,18 +4,25 @@ import * as Crypto from "expo-crypto";
 import { File as ExpoFile } from "expo-file-system"; // <--- Alias para evitar colisión de tipos
 import { supabase } from "../../../../supabase/client";
 import {
-    mapFilamentoRow,
-    mapFilamentoToInsertRow,
-    mapImpresoraRow,
-    mapImpresoraToInsertRow,
-    mapPiezaStockRow,
+  mapCategoriaRow,
+  mapFilamentoRow,
+  mapFilamentoToInsertRow,
+  mapImpresoraRow,
+  mapImpresoraToInsertRow,
+  mapItemCotizadoRow,
+  mapPiezaStockRow,
+  mapPiezaToInsertRow,
+  type ItemCotizadoRow,
 } from "../mappers/inventarioMapper";
 import type {
-    Filamento,
-    Impresora,
-    NuevaImpresora,
-    NuevoFilamento,
-    PiezaStock,
+  Categoria,
+  Filamento,
+  Impresora,
+  ItemCotizado,
+  NuevaImpresora,
+  NuevaPiezaStock,
+  NuevoFilamento,
+  PiezaStock,
 } from "../types";
 
 export type ContextoUsuario = {
@@ -37,7 +44,7 @@ function generarUUID(): string {
 }
 
 async function subirImagenStorageWeb(
-  file: globalThis.File, // <--- Usamos explícitamente el File global del navegador/web
+  file: globalThis.File,
   empresaId: string,
   carpeta: "filamentos" | "impresoras",
 ): Promise<string> {
@@ -74,7 +81,6 @@ async function subirImagenStorageNative(
   const filePath = `${empresaId}/${carpeta}/${fileName}`;
   const mimeType = fileExt === "png" ? "image/png" : "image/jpeg";
 
-  // Usamos el alias ExpoFile para manipular archivos locales en React Native
   const file = new ExpoFile(uri);
   const base64Data = await file.base64();
   const arrayBuffer = decode(base64Data);
@@ -101,7 +107,7 @@ async function subirImagenStorageNative(
 }
 
 async function procesarImagen(
-  origenImagen: globalThis.File | string | undefined | null, // <--- Tipado seguro con globalThis.File
+  origenImagen: globalThis.File | string | undefined | null,
   empresaId: string,
   carpeta: "filamentos" | "impresoras",
 ): Promise<string | null> {
@@ -152,6 +158,8 @@ export async function obtenerContextoUsuario(): Promise<ContextoUsuario> {
   };
 }
 
+/* ───────────────────────── Filamentos ───────────────────────── */
+
 export async function obtenerFilamentos(
   empresaId: string,
 ): Promise<Filamento[]> {
@@ -172,7 +180,7 @@ export async function crearFilamento(
 ): Promise<Filamento> {
   const origenImagen = nuevo.imagenUrl || nuevo.imagenFile;
   const imagenUrlFinal = await procesarImagen(
-    origenImagen as any, // Cast seguro para tolerar la polivalencia de tipos UI
+    origenImagen as any,
     empresaId,
     "filamentos",
   );
@@ -186,6 +194,8 @@ export async function crearFilamento(
   if (error) throw error;
   return mapFilamentoRow(data);
 }
+
+/* ───────────────────────── Impresoras ───────────────────────── */
 
 export async function obtenerImpresoras(
   empresaId: string,
@@ -207,7 +217,7 @@ export async function crearImpresora(
 ): Promise<Impresora> {
   const origenImagen = nueva.imagenUrl || nueva.imagenFile;
   const imagenUrlFinal = await procesarImagen(
-    origenImagen as any, // Cast seguro para tolerar la polivalencia de tipos UI
+    origenImagen as any,
     empresaId,
     "impresoras",
   );
@@ -222,15 +232,107 @@ export async function crearImpresora(
   return mapImpresoraRow(data);
 }
 
+/* ───────────────────────── Categorías ───────────────────────── */
+
+const COLORES_CATEGORIA = [
+  "#6366f1",
+  "#ec4899",
+  "#f59e0b",
+  "#10b981",
+  "#3b82f6",
+  "#ef4444",
+  "#8b5cf6",
+  "#14b8a6",
+];
+
+export async function obtenerCategorias(
+  empresaId: string,
+): Promise<Categoria[]> {
+  const { data, error } = await supabase
+    .from("categorias_producto")
+    .select("*")
+    .eq("empresa_id", empresaId)
+    .eq("activo", true)
+    .order("orden", { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []).map(mapCategoriaRow);
+}
+
+export async function crearCategoria(
+  nombre: string,
+  empresaId: string,
+  orden: number,
+): Promise<Categoria> {
+  const { data, error } = await supabase
+    .from("categorias_producto")
+    .insert({
+      empresa_id: empresaId,
+      nombre: nombre.trim(),
+      color_hex: COLORES_CATEGORIA[orden % COLORES_CATEGORIA.length],
+      orden,
+      activo: true,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return mapCategoriaRow(data);
+}
+
+/* ───────────────────────── Piezas en stock ───────────────────────── */
+
+const PIEZA_SELECT =
+  "*, categorias_producto(nombre, color_hex), filamentos(material, color, color_hex, marca), impresoras(modelo, marca)";
+
 export async function obtenerPiezasStock(
-  userId: string,
+  empresaId: string,
 ): Promise<PiezaStock[]> {
   const { data, error } = await supabase
     .from("piezas_stock")
-    .select("*")
-    .eq("user_id", userId)
+    .select(PIEZA_SELECT)
+    .eq("empresa_id", empresaId)
     .order("created_at", { ascending: false });
 
   if (error) throw error;
   return (data ?? []).map(mapPiezaStockRow);
+}
+
+export async function crearPiezaStock(
+  nueva: NuevaPiezaStock,
+  contexto: ContextoUsuario,
+): Promise<PiezaStock> {
+  const { data, error } = await supabase
+    .from("piezas_stock")
+    .insert(mapPiezaToInsertRow(nueva, contexto.empresaId, contexto.userId))
+    .select(PIEZA_SELECT)
+    .single();
+
+  if (error) throw error;
+  return mapPiezaStockRow(data);
+}
+
+/** Busca piezas ya cotizadas (cotizacion_items) de la empresa. Sin término devuelve las más recientes. */
+export async function buscarItemsCotizados(
+  empresaId: string,
+  termino: string,
+  limite = 15,
+): Promise<ItemCotizado[]> {
+  let query = supabase
+    .from("cotizacion_items")
+    .select(
+      "id, cotizacion_id, nombre_pieza, cantidad, peso_gramos, tiempo_impresion_horas, costo_subtotal_item, imagen_url, created_at, impresora_id, filamento_id, impresoras(modelo, marca), filamentos(material, color, marca), cotizaciones!inner(empresa_id, cliente_nombre, codigo_cotizacion)",
+    )
+    .eq("cotizaciones.empresa_id", empresaId)
+    .order("created_at", { ascending: false })
+    .limit(limite);
+
+  const limpio = termino.trim().replace(/[%,()]/g, " ");
+  if (limpio) {
+    query = query.ilike("nombre_pieza", `%${limpio}%`);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return ((data ?? []) as unknown as ItemCotizadoRow[]).map(mapItemCotizadoRow);
 }

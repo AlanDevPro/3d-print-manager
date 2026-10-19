@@ -1,3 +1,4 @@
+//src/features/cotizacion/services/voucherPublicoService.ts
 import { supabase } from "@/config/supabase";
 import * as Crypto from "expo-crypto";
 import type { VoucherData } from "../types";
@@ -10,9 +11,9 @@ export async function guardarVoucherPublico(
 
   const { error } = await supabase
     .from("cotizaciones")
-    .update({ 
-      voucher_data: voucherData, 
-      token_publico: token 
+    .update({
+      voucher_data: voucherData,
+      token_publico: token,
     })
     .eq("id", cotizacionId);
 

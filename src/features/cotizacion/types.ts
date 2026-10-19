@@ -262,4 +262,5 @@ export interface VoucherData {
   footerNote: string;
   websiteUrl?: string;
   currencySymbol: string;
+  cotizacionWeb?: VoucherCotizacionWeb;
 }

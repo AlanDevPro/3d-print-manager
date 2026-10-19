@@ -1,3 +1,4 @@
+//src/features/empresa/hooks/useEmpresa.ts
 import { useCallback, useEffect, useState } from "react";
 import { mapDbToEmpresa } from "../mappers/empresaMapper";
 import { obtenerEmpresa } from "../services/empresaService";

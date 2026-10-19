@@ -1,10 +1,14 @@
+// src/features/inventario/components/InventarioHeader.tsx
 import { KpiCard } from "@/components/ui/KpiCard";
-import { COLOR_ALERTA, COLOR_DANGER, COLOR_INFO, COLOR_OK } from "@/constants/colors";
+import {
+  COLOR_ALERTA,
+  COLOR_DANGER,
+  COLOR_INFO,
+  COLOR_OK,
+} from "@/constants/colors";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +16,19 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import type { Filamento, Impresora, SubPestanaInventario } from "../types";
+import type {
+  Filamento,
+  FiltroEstadoPieza,
+  FiltroStockPieza,
+  Impresora,
+  SubPestanaInventario,
+} from "../types";
+import {
+  OPCIONES_ESTADO_PIEZA,
+  OPCIONES_STOCK_PIEZA,
+  type OpcionFiltro,
+} from "../utils/piezasFiltros";
+import { FiltroSelectorModal } from "./FiltroSelectorModal";
 import { TabBtn } from "./TabBtn";
 
 type Props = {
@@ -23,14 +39,17 @@ type Props = {
   totalImpresoras: number;
   filamentosBajoStock: Filamento[];
   impresorasLista?: Impresora[];
+
+  // Handlers de creación
   onAgregarFilamento?: () => void;
   onAgregarImpresora?: () => void;
+  onAgregarPieza?: () => void;
 
   // Modales / Handlers al presionar Cards de Alerta
   onSelectFilamento?: (filamento: Filamento) => void;
   onSelectImpresora?: (impresora: Impresora) => void;
 
-  // Filtros y Búsqueda
+  // Filtros y Búsqueda (Filamentos e Impresoras)
   busqueda: string;
   onCambiarBusqueda: (texto: string) => void;
 
@@ -50,6 +69,14 @@ type Props = {
   onCambiarFiltroModeloImpresora: (modelo: string) => void;
   modelosImpresoraDisponibles: string[];
 
+  // Filtros y Búsqueda (Piezas)
+  busquedaPiezas?: string;
+  onCambiarBusquedaPiezas?: (texto: string) => void;
+  filtroEstadoPieza?: FiltroEstadoPieza;
+  onCambiarFiltroEstadoPieza?: (estado: FiltroEstadoPieza) => void;
+  filtroStockPieza?: FiltroStockPieza;
+  onCambiarFiltroStockPieza?: (stock: FiltroStockPieza) => void;
+
   impresorasRequierenMantenimiento?: number;
 };
 
@@ -59,6 +86,12 @@ const formatearHorasYMinutos = (horasTotales: number) => {
   const min = Math.round((horasTotales - hrs) * 60);
   return `${hrs}h ${min}m`;
 };
+
+// Transformador profesional tipado con OpcionFiltro
+const transformarOpciones = (opciones: string[]): OpcionFiltro<string>[] => [
+  { etiqueta: "Todos", valor: "" },
+  ...opciones.map((op) => ({ etiqueta: op, valor: op })),
+];
 
 export function InventarioHeader({
   theme,
@@ -70,6 +103,7 @@ export function InventarioHeader({
   impresorasLista = [],
   onAgregarFilamento,
   onAgregarImpresora,
+  onAgregarPieza,
   onSelectFilamento,
   onSelectImpresora,
   busqueda,
@@ -86,95 +120,42 @@ export function InventarioHeader({
   filtroModeloImpresora,
   onCambiarFiltroModeloImpresora,
   modelosImpresoraDisponibles,
+  busquedaPiezas = "",
+  onCambiarBusquedaPiezas = () => {},
+  filtroEstadoPieza = "todos",
+  onCambiarFiltroEstadoPieza = () => {},
+  filtroStockPieza = "todos",
+  onCambiarFiltroStockPieza = () => {},
 }: Props) {
-  // Estados para controlar los desplegables
+  // Estado único para controlar qué modal de filamentos/impresoras está abierto
   const [modalVisible, setModalVisible] = useState<
-    "tipoFilamento" | "marcaFilamento" | "marcaImpresora" | "modeloImpresora" | null
+    | "tipoFilamento"
+    | "marcaFilamento"
+    | "marcaImpresora"
+    | "modeloImpresora"
+    | null
   >(null);
 
-  // Filtrar impresoras que están a 24 horas o menos de vencer su vida útil (o que ya la superaron)
+  // Estados para modales de piezas en stock
+  const [modalEstadoPieza, setModalEstadoPieza] = useState(false);
+  const [modalStockPieza, setModalStockPieza] = useState(false);
+
+  const estadoPiezaActivo = filtroEstadoPieza !== "todos";
+  const stockPiezaActivo = filtroStockPieza !== "todos";
+
+  // Filtrar impresoras que están a 24 horas o menos de vencer su vida útil
   const impresorasConAlerta = impresorasLista.filter((imp) => {
     const horasParaMantenimiento = imp.vidaUtilHoras - imp.horasUsoTotal;
     return horasParaMantenimiento <= 24;
   });
 
-  const renderDropdownModal = (
-    titulo: string,
-    opciones: string[],
-    valorSeleccionado: string,
-    onSelect: (valor: string) => void
-  ) => (
-    <Modal
-      transparent
-      visible={modalVisible !== null}
-      animationType="fade"
-      onRequestClose={() => setModalVisible(null)}
-    >
-      <Pressable style={styles.modalOverlay} onPress={() => setModalVisible(null)}>
-        <View style={[styles.dropdownMenu, { backgroundColor: theme.bgSecondary }]}>
-          <Text style={[styles.dropdownTitle, { color: theme.textPrimary }]}>{titulo}</Text>
-
-          <TouchableOpacity
-            style={[
-              styles.dropdownOption,
-              valorSeleccionado === "" && { backgroundColor: theme.primary + "15" },
-            ]}
-            onPress={() => {
-              onSelect("");
-              setModalVisible(null);
-            }}
-          >
-            <Text
-              style={[
-                styles.dropdownOptionText,
-                { color: valorSeleccionado === "" ? theme.primary : theme.textPrimary },
-              ]}
-            >
-              Todos
-            </Text>
-            {valorSeleccionado === "" && (
-              <Ionicons name="checkmark" size={16} color={theme.primary} />
-            )}
-          </TouchableOpacity>
-
-          <ScrollView style={{ maxHeight: 240 }} showsVerticalScrollIndicator={false}>
-            {opciones.map((opcion) => {
-              const activo = valorSeleccionado === opcion;
-              return (
-                <TouchableOpacity
-                  key={opcion}
-                  style={[
-                    styles.dropdownOption,
-                    activo && { backgroundColor: theme.primary + "15" },
-                  ]}
-                  onPress={() => {
-                    onSelect(activo ? "" : opcion);
-                    setModalVisible(null);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.dropdownOptionText,
-                      { color: activo ? theme.primary : theme.textPrimary },
-                    ]}
-                  >
-                    {opcion}
-                  </Text>
-                  {activo && <Ionicons name="checkmark" size={16} color={theme.primary} />}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      </Pressable>
-    </Modal>
-  );
-
   return (
     <View style={styles.container}>
       {/* 1. TÍTULO Y KPI */}
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.textPrimary }]}>Inventario</Text>
+        <Text style={[styles.title, { color: theme.textPrimary }]}>
+          Inventario
+        </Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
           {totalFilamentos} filamentos · {totalImpresoras} impresoras
         </Text>
@@ -236,167 +217,387 @@ export function InventarioHeader({
       {/* 3. CONTROLES: BUSCADOR + FILTROS + BOTÓN AGREGAR */}
       <View style={styles.seccionControles}>
         <View style={styles.filaBusquedaYFiltros}>
-          {/* BUSCADOR */}
-          <View
-            style={[
-              styles.inputBusquedaContainer,
-              { backgroundColor: theme.bgSecondary, borderColor: theme.border + "40" },
-            ]}
-          >
-            <Ionicons name="search-outline" size={18} color={theme.textSecondary} />
-            <TextInput
-              style={[styles.inputBusqueda, { color: theme.textPrimary }]}
-              placeholder={
-                tab === "filamentos"
-                  ? "Buscar por color, marca..."
-                  : tab === "impresoras"
-                  ? "Buscar por marca, modelo..."
-                  : "Buscar piezas..."
-              }
-              placeholderTextColor={theme.textSecondary + "80"}
-              value={busqueda}
-              onChangeText={onCambiarBusqueda}
-            />
-            {busqueda.length > 0 && (
-              <TouchableOpacity onPress={() => onCambiarBusqueda("")}>
-                <Ionicons name="close-circle" size={16} color={theme.textSecondary} />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* FILTROS SEGÚN PESTAÑA */}
+          {/* ================= PESTAÑA FILAMENTOS ================= */}
           {tab === "filamentos" && (
-            <View style={styles.contenedorIconosFiltro}>
-              {/* Filtro Material */}
-              <TouchableOpacity
+            <>
+              <View
                 style={[
-                  styles.btnIconoFiltro,
-                  { backgroundColor: theme.bgSecondary, borderColor: theme.border + "40" },
-                  filtroTipo !== "" && {
-                    borderColor: theme.primary,
-                    backgroundColor: theme.primary + "15",
+                  styles.inputBusquedaContainer,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border + "40",
                   },
                 ]}
-                onPress={() => setModalVisible("tipoFilamento")}
-                activeOpacity={0.7}
               >
                 <Ionicons
-                  name="layers-outline"
+                  name="search-outline"
                   size={18}
-                  color={filtroTipo ? theme.primary : theme.textSecondary}
+                  color={theme.textSecondary}
                 />
-                {filtroTipo !== "" && (
-                  <View style={[styles.dotIndicador, { backgroundColor: theme.primary }]} />
-                )}
-              </TouchableOpacity>
-
-              {/* Filtro Marca */}
-              <TouchableOpacity
-                style={[
-                  styles.btnIconoFiltro,
-                  { backgroundColor: theme.bgSecondary, borderColor: theme.border + "40" },
-                  filtroMarcaFilamento !== "" && {
-                    borderColor: theme.primary,
-                    backgroundColor: theme.primary + "15",
-                  },
-                ]}
-                onPress={() => setModalVisible("marcaFilamento")}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name="pricetag-outline"
-                  size={18}
-                  color={filtroMarcaFilamento ? theme.primary : theme.textSecondary}
+                <TextInput
+                  style={[styles.inputBusqueda, { color: theme.textPrimary }]}
+                  placeholder="Buscar por color, marca..."
+                  placeholderTextColor={theme.textSecondary + "80"}
+                  value={busqueda}
+                  onChangeText={onCambiarBusqueda}
                 />
-                {filtroMarcaFilamento !== "" && (
-                  <View style={[styles.dotIndicador, { backgroundColor: theme.primary }]} />
+                {busqueda.length > 0 && (
+                  <TouchableOpacity onPress={() => onCambiarBusqueda("")}>
+                    <Ionicons
+                      name="close-circle"
+                      size={16}
+                      color={theme.textSecondary}
+                    />
+                  </TouchableOpacity>
                 )}
-              </TouchableOpacity>
+              </View>
 
-              {/* Botón Agregar Filamento Compacto */}
-              {onAgregarFilamento && (
+              <View style={styles.contenedorIconosFiltro}>
+                {/* Filtro Material */}
                 <TouchableOpacity
-                  style={[styles.btnAgregarIcono, { backgroundColor: theme.primary }]}
-                  activeOpacity={0.8}
-                  onPress={onAgregarFilamento}
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    filtroTipo !== "" && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalVisible("tipoFilamento")}
+                  activeOpacity={0.7}
                 >
-                  <Ionicons name="add" size={14} color="#FFFFFF" style={{ marginRight: -2 }} />
-                  <Ionicons name="disc-outline" size={16} color="#FFFFFF" />
+                  <Ionicons
+                    name="layers-outline"
+                    size={18}
+                    color={filtroTipo ? theme.primary : theme.textSecondary}
+                  />
+                  {filtroTipo !== "" && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
                 </TouchableOpacity>
-              )}
-            </View>
+
+                {/* Filtro Marca */}
+                <TouchableOpacity
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    filtroMarcaFilamento !== "" && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalVisible("marcaFilamento")}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={18}
+                    color={
+                      filtroMarcaFilamento ? theme.primary : theme.textSecondary
+                    }
+                  />
+                  {filtroMarcaFilamento !== "" && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
+                </TouchableOpacity>
+
+                {/* Botón Agregar Filamento */}
+                {onAgregarFilamento && (
+                  <TouchableOpacity
+                    style={[
+                      styles.btnAgregarIcono,
+                      { backgroundColor: theme.primary },
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={onAgregarFilamento}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={14}
+                      color="#FFFFFF"
+                      style={{ marginRight: -2 }}
+                    />
+                    <Ionicons name="disc-outline" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
           )}
 
+          {/* ================= PESTAÑA IMPRESORAS ================= */}
           {tab === "impresoras" && (
-            <View style={styles.contenedorIconosFiltro}>
-              {/* Filtro Marca Impresora */}
-              <TouchableOpacity
+            <>
+              <View
                 style={[
-                  styles.btnIconoFiltro,
-                  { backgroundColor: theme.bgSecondary, borderColor: theme.border + "40" },
-                  filtroMarcaImpresora !== "" && {
-                    borderColor: theme.primary,
-                    backgroundColor: theme.primary + "15",
+                  styles.inputBusquedaContainer,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border + "40",
                   },
                 ]}
-                onPress={() => setModalVisible("marcaImpresora")}
-                activeOpacity={0.7}
               >
                 <Ionicons
-                  name="business-outline"
+                  name="search-outline"
                   size={18}
-                  color={filtroMarcaImpresora ? theme.primary : theme.textSecondary}
+                  color={theme.textSecondary}
                 />
-                {filtroMarcaImpresora !== "" && (
-                  <View style={[styles.dotIndicador, { backgroundColor: theme.primary }]} />
-                )}
-              </TouchableOpacity>
-
-              {/* Filtro Modelo Impresora */}
-              <TouchableOpacity
-                style={[
-                  styles.btnIconoFiltro,
-                  { backgroundColor: theme.bgSecondary, borderColor: theme.border + "40" },
-                  filtroModeloImpresora !== "" && {
-                    borderColor: theme.primary,
-                    backgroundColor: theme.primary + "15",
-                  },
-                ]}
-                onPress={() => setModalVisible("modeloImpresora")}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name="hardware-chip-outline"
-                  size={18}
-                  color={filtroModeloImpresora ? theme.primary : theme.textSecondary}
+                <TextInput
+                  style={[styles.inputBusqueda, { color: theme.textPrimary }]}
+                  placeholder="Buscar por marca, modelo..."
+                  placeholderTextColor={theme.textSecondary + "80"}
+                  value={busqueda}
+                  onChangeText={onCambiarBusqueda}
                 />
-                {filtroModeloImpresora !== "" && (
-                  <View style={[styles.dotIndicador, { backgroundColor: theme.primary }]} />
+                {busqueda.length > 0 && (
+                  <TouchableOpacity onPress={() => onCambiarBusqueda("")}>
+                    <Ionicons
+                      name="close-circle"
+                      size={16}
+                      color={theme.textSecondary}
+                    />
+                  </TouchableOpacity>
                 )}
-              </TouchableOpacity>
+              </View>
 
-              {/* Botón Agregar Impresora Compacto */}
-              {onAgregarImpresora && (
+              <View style={styles.contenedorIconosFiltro}>
+                {/* Filtro Marca */}
                 <TouchableOpacity
-                  style={[styles.btnAgregarIcono, { backgroundColor: theme.primary }]}
-                  activeOpacity={0.8}
-                  onPress={onAgregarImpresora}
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    filtroMarcaImpresora !== "" && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalVisible("marcaImpresora")}
+                  activeOpacity={0.7}
                 >
-                  <Ionicons name="add" size={14} color="#FFFFFF" style={{ marginRight: -2 }} />
-                  <Ionicons name="print-outline" size={16} color="#FFFFFF" />
+                  <Ionicons
+                    name="business-outline"
+                    size={18}
+                    color={
+                      filtroMarcaImpresora ? theme.primary : theme.textSecondary
+                    }
+                  />
+                  {filtroMarcaImpresora !== "" && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
                 </TouchableOpacity>
-              )}
-            </View>
+
+                {/* Filtro Modelo */}
+                <TouchableOpacity
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    filtroModeloImpresora !== "" && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalVisible("modeloImpresora")}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="hardware-chip-outline"
+                    size={18}
+                    color={
+                      filtroModeloImpresora
+                        ? theme.primary
+                        : theme.textSecondary
+                    }
+                  />
+                  {filtroModeloImpresora !== "" && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
+                </TouchableOpacity>
+
+                {/* Botón Agregar Impresora */}
+                {onAgregarImpresora && (
+                  <TouchableOpacity
+                    style={[
+                      styles.btnAgregarIcono,
+                      { backgroundColor: theme.primary },
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={onAgregarImpresora}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={14}
+                      color="#FFFFFF"
+                      style={{ marginRight: -2 }}
+                    />
+                    <Ionicons name="print-outline" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
+          )}
+
+          {/* ================= PESTAÑA PIEZAS EN STOCK ================= */}
+          {tab === "piezas" && (
+            <>
+              <View
+                style={[
+                  styles.inputBusquedaContainer,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border + "40",
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="search-outline"
+                  size={18}
+                  color={theme.textSecondary}
+                />
+                <TextInput
+                  style={[styles.inputBusqueda, { color: theme.textPrimary }]}
+                  placeholder="Buscar pieza o cliente..."
+                  placeholderTextColor={theme.textSecondary + "80"}
+                  value={busquedaPiezas}
+                  onChangeText={onCambiarBusquedaPiezas}
+                  autoCorrect={false}
+                />
+                {busquedaPiezas.length > 0 && (
+                  <TouchableOpacity onPress={() => onCambiarBusquedaPiezas("")}>
+                    <Ionicons
+                      name="close-circle"
+                      size={16}
+                      color={theme.textSecondary}
+                    />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.contenedorIconosFiltro}>
+                {/* Filtro por Asignación (Estado) */}
+                <TouchableOpacity
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    estadoPiezaActivo && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalEstadoPieza(true)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="funnel-outline"
+                    size={18}
+                    color={
+                      estadoPiezaActivo ? theme.primary : theme.textSecondary
+                    }
+                  />
+                  {estadoPiezaActivo && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
+                </TouchableOpacity>
+
+                {/* Filtro por Stock */}
+                <TouchableOpacity
+                  style={[
+                    styles.btnIconoFiltro,
+                    {
+                      backgroundColor: theme.bgSecondary,
+                      borderColor: theme.border + "40",
+                    },
+                    stockPiezaActivo && {
+                      borderColor: theme.primary,
+                      backgroundColor: theme.primary + "15",
+                    },
+                  ]}
+                  onPress={() => setModalStockPieza(true)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name="layers-outline"
+                    size={18}
+                    color={
+                      stockPiezaActivo ? theme.primary : theme.textSecondary
+                    }
+                  />
+                  {stockPiezaActivo && (
+                    <View
+                      style={[
+                        styles.dotIndicador,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    />
+                  )}
+                </TouchableOpacity>
+
+                {/* Botón Agregar Pieza */}
+                {onAgregarPieza && (
+                  <TouchableOpacity
+                    style={[
+                      styles.btnAgregarIcono,
+                      { backgroundColor: theme.primary },
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={onAgregarPieza}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={14}
+                      color="#FFFFFF"
+                      style={{ marginRight: -2 }}
+                    />
+                    <Ionicons name="cube-outline" size={16} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
           )}
         </View>
       </View>
 
-      {/* 4. CARDS DE ALERTAS CON ESTRUCTURA EN DOS COLUMNAS (2-COLUMNS GRID LAYOUT) */}
-
-      {/* BANNERS / CARDS DE FILAMENTOS CON BAJO STOCK */}
+      {/* 4. CARDS DE ALERTAS (FILAMENTOS / IMPRESORAS) */}
       {tab === "filamentos" && filamentosBajoStock.length > 0 && (
         <View style={styles.alertaSeccionContainer}>
-          
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -415,27 +616,45 @@ export function InventarioHeader({
                 activeOpacity={0.75}
                 onPress={() => onSelectFilamento && onSelectFilamento(f)}
               >
-                {/* COLUMNA 1: Ícono Centrado Verticalmente a la Izquierda */}
                 <View style={styles.columnaIcono}>
-                  <View style={[styles.circuloIcono2Col, { backgroundColor: COLOR_DANGER + "20" }]}>
-                    <Ionicons name="alert-circle" size={22} color={COLOR_DANGER} />
+                  <View
+                    style={[
+                      styles.circuloIcono2Col,
+                      { backgroundColor: COLOR_DANGER + "20" },
+                    ]}
+                  >
+                    <Ionicons
+                      name="alert-circle"
+                      size={22}
+                      color={COLOR_DANGER}
+                    />
                   </View>
                 </View>
-
-                {/* COLUMNA 2: Información Técnica Alineada a la Izquierda */}
                 <View style={styles.columnaDatos}>
-                  {/* Fila Material + Color */}
                   <Text
-                    style={[styles.cardAlertaTitulo, { color: theme.textPrimary }]}
+                    style={[
+                      styles.cardAlertaTitulo,
+                      { color: theme.textPrimary },
+                    ]}
                     numberOfLines={1}
                   >
-                    {f.tipo} <Text style={{ color: theme.textSecondary, fontWeight: "500" }}>· {f.color}</Text>
+                    {f.tipo}{" "}
+                    <Text
+                      style={{ color: theme.textSecondary, fontWeight: "500" }}
+                    >
+                      · {f.color}
+                    </Text>
                   </Text>
-
-                  {/* Fila Gramos Actuales / Gramos Umbral */}
-                  <Text style={[styles.cardAlertaMedida, { color: COLOR_DANGER }]}>
+                  <Text
+                    style={[styles.cardAlertaMedida, { color: COLOR_DANGER }]}
+                  >
                     {f.stockGramos}g{" "}
-                    <Text style={[styles.cardAlertaTotal, { color: theme.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.cardAlertaTotal,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
                       / {f.umbralBajoStock}g
                     </Text>
                   </Text>
@@ -446,7 +665,6 @@ export function InventarioHeader({
         </View>
       )}
 
-      {/* BANNERS / CARDS DE MANTENIMIENTO DE IMPRESORAS */}
       {tab === "impresoras" && impresorasConAlerta.length > 0 && (
         <View style={styles.alertaSeccionContainer}>
           <View style={styles.alertaHeader}>
@@ -473,30 +691,48 @@ export function InventarioHeader({
                 activeOpacity={0.75}
                 onPress={() => onSelectImpresora && onSelectImpresora(imp)}
               >
-                {/* COLUMNA 1: Ícono Centrado Verticalmente a la Izquierda */}
                 <View style={styles.columnaIcono}>
-                  <View style={[styles.circuloIcono2Col, { backgroundColor: COLOR_ALERTA + "25" }]}>
-                    <Ionicons name="time-outline" size={22} color={COLOR_ALERTA} />
+                  <View
+                    style={[
+                      styles.circuloIcono2Col,
+                      { backgroundColor: COLOR_ALERTA + "25" },
+                    ]}
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={22}
+                      color={COLOR_ALERTA}
+                    />
                   </View>
                 </View>
-
-                {/* COLUMNA 2: Información Técnica Alineada a la Izquierda */}
                 <View style={styles.columnaDatos}>
-                  {/* Fila Marca + Modelo */}
                   <Text
-                    style={[styles.cardAlertaTitulo, { color: theme.textPrimary }]}
+                    style={[
+                      styles.cardAlertaTitulo,
+                      { color: theme.textPrimary },
+                    ]}
                     numberOfLines={1}
                   >
                     {imp.marca}{" "}
-                    <Text style={{ color: theme.textSecondary, fontWeight: "500" }}>
+                    <Text
+                      style={{ color: theme.textSecondary, fontWeight: "500" }}
+                    >
                       · {imp.modelo}
                     </Text>
                   </Text>
-
-                  {/* Fila Horas Uso / Horas Vida Útil */}
-                  <Text style={[styles.cardAlertaMedida, { color: theme.textPrimary }]}>
+                  <Text
+                    style={[
+                      styles.cardAlertaMedida,
+                      { color: theme.textPrimary },
+                    ]}
+                  >
                     {formatearHorasYMinutos(imp.horasUsoTotal)}{" "}
-                    <Text style={[styles.cardAlertaTotal, { color: theme.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.cardAlertaTotal,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
                       / {imp.vidaUtilHoras} hrs
                     </Text>
                   </Text>
@@ -507,35 +743,81 @@ export function InventarioHeader({
         </View>
       )}
 
-      {/* RENDERIZADO DE MODALES DROPDOWN */}
-      {modalVisible === "tipoFilamento" &&
-        renderDropdownModal(
-          "Seleccionar Material",
-          tiposDisponibles,
-          filtroTipo,
-          onCambiarFiltroTipo
-        )}
-      {modalVisible === "marcaFilamento" &&
-        renderDropdownModal(
-          "Seleccionar Marca de Filamento",
-          marcasFilamentoDisponibles,
-          filtroMarcaFilamento,
-          onCambiarFiltroMarcaFilamento
-        )}
-      {modalVisible === "marcaImpresora" &&
-        renderDropdownModal(
-          "Seleccionar Marca de Impresora",
-          marcasImpresoraDisponibles,
-          filtroMarcaImpresora,
-          onCambiarFiltroMarcaImpresora
-        )}
-      {modalVisible === "modeloImpresora" &&
-        renderDropdownModal(
-          "Seleccionar Modelo de Impresora",
-          modelosImpresoraDisponibles,
-          filtroModeloImpresora,
-          onCambiarFiltroModeloImpresora
-        )}
+      {/* 5. MODALES UNIFICADOS (REUTILIZANDO FiltroSelectorModal) */}
+      
+      {/* Modales de Filamentos e Impresoras */}
+      <FiltroSelectorModal
+        visible={modalVisible === "tipoFilamento"}
+        theme={theme}
+        titulo="Seleccionar Material"
+        opciones={transformarOpciones(tiposDisponibles)}
+        valor={filtroTipo}
+        onSeleccionar={(val) => {
+          onCambiarFiltroTipo(val);
+          setModalVisible(null);
+        }}
+        onClose={() => setModalVisible(null)}
+      />
+
+      <FiltroSelectorModal
+        visible={modalVisible === "marcaFilamento"}
+        theme={theme}
+        titulo="Seleccionar Marca de Filamento"
+        opciones={transformarOpciones(marcasFilamentoDisponibles)}
+        valor={filtroMarcaFilamento}
+        onSeleccionar={(val) => {
+          onCambiarFiltroMarcaFilamento(val);
+          setModalVisible(null);
+        }}
+        onClose={() => setModalVisible(null)}
+      />
+
+      <FiltroSelectorModal
+        visible={modalVisible === "marcaImpresora"}
+        theme={theme}
+        titulo="Seleccionar Marca de Impresora"
+        opciones={transformarOpciones(marcasImpresoraDisponibles)}
+        valor={filtroMarcaImpresora}
+        onSeleccionar={(val) => {
+          onCambiarFiltroMarcaImpresora(val);
+          setModalVisible(null);
+        }}
+        onClose={() => setModalVisible(null)}
+      />
+
+      <FiltroSelectorModal
+        visible={modalVisible === "modeloImpresora"}
+        theme={theme}
+        titulo="Seleccionar Modelo de Impresora"
+        opciones={transformarOpciones(modelosImpresoraDisponibles)}
+        valor={filtroModeloImpresora}
+        onSeleccionar={(val) => {
+          onCambiarFiltroModeloImpresora(val);
+          setModalVisible(null);
+        }}
+        onClose={() => setModalVisible(null)}
+      />
+
+      {/* Modales de Piezas */}
+      <FiltroSelectorModal
+        visible={modalEstadoPieza}
+        theme={theme}
+        titulo="Filtrar por asignación"
+        opciones={OPCIONES_ESTADO_PIEZA}
+        valor={filtroEstadoPieza}
+        onSeleccionar={onCambiarFiltroEstadoPieza}
+        onClose={() => setModalEstadoPieza(false)}
+      />
+
+      <FiltroSelectorModal
+        visible={modalStockPieza}
+        theme={theme}
+        titulo="Filtrar por stock"
+        opciones={OPCIONES_STOCK_PIEZA}
+        valor={filtroStockPieza}
+        onSeleccionar={onCambiarFiltroStockPieza}
+        onClose={() => setModalStockPieza(false)}
+      />
     </View>
   );
 }
@@ -612,8 +894,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 2,
   },
-
-  // BANNERS Y CARDS DE ALERTA PROFESIONALES (Estructura de 2 Columnas)
   alertaSeccionContainer: {
     marginBottom: 12,
   },
@@ -649,16 +929,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   circuloIcono2Col: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: "center",
+    alignItems: "center",
   },
   columnaDatos: {
     flex: 1,
     justifyContent: "center",
-    gap: 2,
   },
   cardAlertaTitulo: {
     fontSize: 13,
@@ -666,48 +945,11 @@ const styles = StyleSheet.create({
   },
   cardAlertaMedida: {
     fontSize: 12,
-    fontWeight: "800",
+    fontWeight: "600",
+    marginTop: 2,
   },
   cardAlertaTotal: {
-    fontWeight: "500",
-  },
-
-  // Estilos del Modal Dropdown
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  dropdownMenu: {
-    width: "100%",
-    maxWidth: 320,
-    borderRadius: 14,
-    padding: 16,
-    maxHeight: "60%",
-    elevation: 5,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-  },
-  dropdownTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  dropdownOption: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  dropdownOptionText: {
-    fontSize: 13.5,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "400",
   },
 });

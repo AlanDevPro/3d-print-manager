@@ -1,32 +1,34 @@
 import { drawerWidth, radii, spacing } from "@/constants/theme";
 import { useConfiguracionTaller } from "@/context/ConfiguracionTallerContext";
 import { ThemeContext } from "@/context/ThemeContext";
+import { normalizarCotizacionWeb } from "@/features/parametros/mappers/parametrosMapper";
 import { parametrosService } from "@/features/parametros/services/parametrosService";
 import {
-    ConfigParametros,
-    EspecificacionMaquina,
-    ImpresoraDepreciacion,
-    PARAMETROS_VACIOS,
-    TarifasMoneda,
+  ConfigParametros,
+  CotizacionWebValores,
+  EspecificacionMaquina,
+  ImpresoraDepreciacion,
+  PARAMETROS_VACIOS,
+  TarifasMoneda,
 } from "@/features/parametros/types";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    Easing,
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  Easing,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
+import { CotizacionWebSection } from "./CotizacionWebSection";
 import { DepreciacionSection } from "./DepreciacionSection";
 import { DrawerSection } from "./DrawerSection";
 import { EnvioSection } from "./EnvioSection";
 import { ManoObraSection } from "./ManoObraSection";
-import { PdfSection } from "./PdfSection";
 import { RespaldoSection } from "./RespaldoSection";
 import { TarifasSection } from "./TarifasSection";
 
@@ -38,6 +40,15 @@ export interface ParametrosDrawerProps {
   impresoras?: EspecificacionMaquina[];
   onSave?: (parametrosGuardados: ConfigParametros) => void;
 }
+
+type SeccionKey =
+  | "tarifas"
+  | "manoObra"
+  | "envio"
+  | "pdf"
+  | "cotizacionWeb"
+  | "respaldo"
+  | "avanzados";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ANCHO_DRAWER = Math.min(drawerWidth, SCREEN_WIDTH * 0.86);
@@ -84,6 +95,7 @@ export function ParametrosDrawer({
             (contextParametros as any)?.reglas_margen ??
             [],
         },
+        cotizacionWeb: normalizarCotizacionWeb(contextParametros),
       });
     } else {
       setParametros(PARAMETROS_VACIOS);
@@ -129,7 +141,7 @@ export function ParametrosDrawer({
     }).start();
   }, [visible, translateX]);
 
-  const actualizarSeccion = <K extends keyof ConfigParametros>(
+  const actualizarSeccion = <K extends SeccionKey>(
     seccion: K,
     cambios: Partial<NonNullable<ConfigParametros[K]>>,
   ) => {
@@ -184,6 +196,9 @@ export function ParametrosDrawer({
       [],
   };
 
+  const cotizacionWebActual: CotizacionWebValores =
+    normalizarCotizacionWeb(parametros);
+
   const handleGuardar = async () => {
     if (!empresaId) {
       Alert.alert(
@@ -218,6 +233,7 @@ export function ParametrosDrawer({
         ...avanzadosPrevios,
         ...avanzadosActuales,
       },
+      cotizacionWeb: cotizacionWebActual,
     };
 
     setGuardando(true);
@@ -292,6 +308,7 @@ export function ParametrosDrawer({
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
             <DrawerSection
               icon="cash-outline"
@@ -355,13 +372,18 @@ export function ParametrosDrawer({
 
             <DrawerSection
               icon="document-text-outline"
-              titulo="5. Personalización de PDF y Cotización"
+              titulo="5. Personalización de Cotización Web"
               abierto={seccionAbierta === 5}
               onToggle={() => toggleSeccion(5)}
             >
-              <PdfSection
-                pdf={parametros?.pdf ?? {}}
-                onChange={(cambios) => actualizarSeccion("pdf", cambios)}
+              <CotizacionWebSection
+                config={cotizacionWebActual}
+                onChange={(cambios) =>
+                  actualizarSeccion("cotizacionWeb", {
+                    ...cotizacionWebActual,
+                    ...cambios,
+                  })
+                }
               />
             </DrawerSection>
 

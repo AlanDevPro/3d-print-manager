@@ -1,7 +1,8 @@
-//app/(tabs)/inventario.tsx
+//src/app/(tabs)/inventario.tsx
 import {
   DetalleFilamentoModal,
   DetalleImpresoraModal,
+  DetallePiezaModal,
   FilamentoCard,
   ImpresoraCard,
   InventarioHeader,
@@ -9,14 +10,20 @@ import {
 } from "@/features/inventario/components";
 import { FormularioFilamento } from "@/features/inventario/components/forms/FormularioFilamento";
 import { FormularioImpresora } from "@/features/inventario/components/forms/FormularioImpresora";
+import { FormularioPieza } from "@/features/inventario/components/forms/FormularioPieza";
 import { useInventario } from "@/features/inventario/hooks/useInventario";
 import type {
   Filamento,
+  FiltroEstadoPieza,
+  FiltroStockPieza,
   Impresora,
+  PiezaStock,
   SubPestanaInventario,
 } from "@/features/inventario/types";
+import { filtrarPiezas } from "@/features/inventario/utils/piezasFiltros";
 import { useTheme } from "@/hooks/useTheme";
-import React, { useMemo, useState } from "react";
+import { router } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,24 +37,37 @@ export default function InventarioScreen() {
   const { theme } = useTheme();
   const [tab, setTab] = useState<SubPestanaInventario>("filamentos");
 
-  // Estado de búsqueda
+  // Estado de búsqueda (filamentos / impresoras)
   const [busqueda, setBusqueda] = useState("");
 
-  // Estados de filtros
+  // Estados de filtros (filamentos / impresoras)
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroMarcaFilamento, setFiltroMarcaFilamento] = useState("");
   const [filtroMarcaImpresora, setFiltroMarcaImpresora] = useState("");
   const [filtroModeloImpresora, setFiltroModeloImpresora] = useState("");
 
+  // Búsqueda y filtros de piezas
+  const [busquedaPiezas, setBusquedaPiezas] = useState("");
+  const [filtroEstadoPieza, setFiltroEstadoPieza] =
+    useState<FiltroEstadoPieza>("todos");
+  const [filtroStockPieza, setFiltroStockPieza] =
+    useState<FiltroStockPieza>("todos");
+  const [refrescandoPiezas, setRefrescandoPiezas] = useState(false);
+
   const {
+    empresaId,
     filamentos,
     piezas,
     impresoras,
+    categorias,
     cargando,
     error,
     filamentosBajoStock,
     agregarFilamento,
     agregarImpresora,
+    agregarPieza,
+    agregarCategoria,
+    recargarPiezas,
   } = useInventario();
 
   // Modales de detalle
@@ -57,12 +77,14 @@ export default function InventarioScreen() {
   const [impresoraActiva, setImpresoraActiva] = useState<Impresora | null>(
     null,
   );
+  const [piezaActiva, setPiezaActiva] = useState<PiezaStock | null>(null);
 
   // Modales de formularios de creación
   const [formFilamentoVisible, setFormFilamentoVisible] = useState(false);
   const [formImpresoraVisible, setFormImpresoraVisible] = useState(false);
+  const [formPiezaVisible, setFormPiezaVisible] = useState(false);
 
-  // Opciones dinámicas para dropdowns extraídas directamente del estado
+  // Opciones dinámicas para dropdowns
   const tiposDisponibles = useMemo(() => {
     return Array.from(new Set(filamentos.map((f) => f.tipo))).filter(Boolean);
   }, [filamentos]);
@@ -118,11 +140,35 @@ export default function InventarioScreen() {
   }, [impresoras, busqueda, filtroMarcaImpresora, filtroModeloImpresora]);
 
   // Filtrado de Piezas
-  const piezasFiltradas = useMemo(() => {
-    if (!busqueda.trim()) return piezas;
-    const q = busqueda.toLowerCase();
-    return piezas.filter((p) => p.nombre.toLowerCase().includes(q));
-  }, [piezas, busqueda]);
+  const piezasFiltradas = useMemo(
+    () =>
+      filtrarPiezas(piezas, {
+        busqueda: busquedaPiezas,
+        estado: filtroEstadoPieza,
+        stock: filtroStockPieza,
+      }),
+    [piezas, busquedaPiezas, filtroEstadoPieza, filtroStockPieza],
+  );
+
+  const idsItemsEnStock = useMemo(
+    () =>
+      piezas.map((p) => p.cotizacionItemId).filter((id): id is string => !!id),
+    [piezas],
+  );
+
+  const refrescarPiezas = useCallback(async () => {
+    try {
+      setRefrescandoPiezas(true);
+      await recargarPiezas();
+    } catch (err) {
+      Alert.alert(
+        "Error",
+        err instanceof Error ? err.message : "No se pudo actualizar",
+      );
+    } finally {
+      setRefrescandoPiezas(false);
+    }
+  }, [recargarPiezas]);
 
   if (cargando) {
     return (
@@ -152,6 +198,11 @@ export default function InventarioScreen() {
     );
   }
 
+  const hayFiltrosPieza =
+    busquedaPiezas.trim().length > 0 ||
+    filtroEstadoPieza !== "todos" ||
+    filtroStockPieza !== "todos";
+
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: theme.bgPrimary }]}
@@ -163,15 +214,20 @@ export default function InventarioScreen() {
         onCambiarTab={(nuevaTab) => {
           setTab(nuevaTab);
           setBusqueda("");
+          setBusquedaPiezas("");
         }}
         totalFilamentos={filamentos.length}
         totalImpresoras={impresoras.length}
         filamentosBajoStock={filamentosBajoStock}
         impresorasLista={impresoras}
-        onSelectFilamento={(filamento) => setFilamentoActivo(filamento)}
-        onSelectImpresora={(impresora) => setImpresoraActiva(impresora)}
+        // Handlers de apertura de modales de creación
         onAgregarFilamento={() => setFormFilamentoVisible(true)}
         onAgregarImpresora={() => setFormImpresoraVisible(true)}
+        onAgregarPieza={() => setFormPiezaVisible(true)}
+        // Handlers de alertas
+        onSelectFilamento={(filamento) => setFilamentoActivo(filamento)}
+        onSelectImpresora={(impresora) => setImpresoraActiva(impresora)}
+        // Búsqueda y Filtros de Filamentos e Impresoras
         busqueda={busqueda}
         onCambiarBusqueda={setBusqueda}
         filtroTipo={filtroTipo}
@@ -186,8 +242,16 @@ export default function InventarioScreen() {
         filtroModeloImpresora={filtroModeloImpresora}
         onCambiarFiltroModeloImpresora={setFiltroModeloImpresora}
         modelosImpresoraDisponibles={modelosImpresoraDisponibles}
+        // Búsqueda y Filtros de Piezas
+        busquedaPiezas={busquedaPiezas}
+        onCambiarBusquedaPiezas={setBusquedaPiezas}
+        filtroEstadoPieza={filtroEstadoPieza}
+        onCambiarFiltroEstadoPieza={setFiltroEstadoPieza}
+        filtroStockPieza={filtroStockPieza}
+        onCambiarFiltroStockPieza={setFiltroStockPieza}
       />
 
+      {/* Pestaña: Filamentos */}
       {tab === "filamentos" && (
         <FlatList
           key="grid-filamentos-2col"
@@ -213,25 +277,35 @@ export default function InventarioScreen() {
         />
       )}
 
+      {/* Pestaña: Piezas en Stock */}
       {tab === "piezas" && (
         <FlatList
-          key="list-piezas-2col"
+          key="grid-piezas-2col"
           data={piezasFiltradas}
           numColumns={2}
           keyExtractor={(p) => p.id}
           columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
+          refreshing={refrescandoPiezas}
+          onRefresh={refrescarPiezas}
           ListEmptyComponent={
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              {busqueda.length > 0
-                ? "No se encontraron piezas con esa búsqueda."
+              {hayFiltrosPieza
+                ? "No se encontraron piezas con los criterios seleccionados."
                 : "Aún no tienes piezas registradas en stock."}
             </Text>
           }
-          renderItem={({ item }) => <PiezaCard theme={theme} pieza={item} />}
+          renderItem={({ item }) => (
+            <PiezaCard
+              theme={theme}
+              pieza={item}
+              onPress={() => setPiezaActiva(item)}
+            />
+          )}
         />
       )}
 
+      {/* Pestaña: Impresoras */}
       {tab === "impresoras" && (
         <FlatList
           key="grid-impresoras-2col"
@@ -259,6 +333,7 @@ export default function InventarioScreen() {
         />
       )}
 
+      {/* Modales de detalle */}
       <DetalleFilamentoModal
         filamento={filamentoActivo}
         theme={theme}
@@ -269,7 +344,20 @@ export default function InventarioScreen() {
         theme={theme}
         onClose={() => setImpresoraActiva(null)}
       />
+      <DetallePiezaModal
+        pieza={piezaActiva}
+        theme={theme}
+        onClose={() => setPiezaActiva(null)}
+        onCotizarDeNuevo={(p) => {
+          setPiezaActiva(null);
+          router.push({
+            pathname: "/(tabs)/cotizar",
+            params: { itemId: p.cotizacionItemId ?? "", nombre: p.nombre },
+          });
+        }}
+      />
 
+      {/* Formularios de creación */}
       <FormularioFilamento
         visible={formFilamentoVisible}
         theme={theme}
@@ -294,6 +382,28 @@ export default function InventarioScreen() {
           try {
             await agregarImpresora(nueva);
             setFormImpresoraVisible(false);
+          } catch (err) {
+            Alert.alert(
+              "Error",
+              err instanceof Error ? err.message : "No se pudo guardar",
+            );
+          }
+        }}
+      />
+      <FormularioPieza
+        visible={formPiezaVisible}
+        theme={theme}
+        empresaId={empresaId}
+        idsItemsEnStock={idsItemsEnStock}
+        categorias={categorias}
+        impresoras={impresoras}
+        filamentos={filamentos}
+        onCrearCategoria={agregarCategoria}
+        onClose={() => setFormPiezaVisible(false)}
+        onGuardar={async (nueva) => {
+          try {
+            await agregarPieza(nueva);
+            setFormPiezaVisible(false);
           } catch (err) {
             Alert.alert(
               "Error",

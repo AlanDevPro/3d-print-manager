@@ -16,7 +16,7 @@ const BUCKET_COMPROBANTES = "empresa-assets";
 /**
  * Columna de cotizacion_items que guarda el nombre de la pieza.
  * Si en tu tabla se llama distinto, usa un alias de PostgREST:
- *   "nombre:descripcion"   o   "nombre:pieza"
+ *    "nombre:descripcion"   o   "nombre:pieza"
  * El resto de la app siempre lee `nombre`.
  */
 const CAMPO_NOMBRE_ITEM = "nombre_pieza";
@@ -83,7 +83,6 @@ export async function fetchPedidos(empresaId: string): Promise<PedidoRow[]> {
     .from("pedidos")
     .select(SELECT_PEDIDO_COMPLETO)
     .eq("empresa_id", empresaId)
-    // MODIFICACIÓN: Ordenar por fecha de creación descendente (los más recientes primero)
     .order("created_at", { ascending: false })
     .order("created_at", {
       foreignTable: "pedido_impresion_intentos",
@@ -94,6 +93,37 @@ export async function fetchPedidos(empresaId: string): Promise<PedidoRow[]> {
 
   const rows = (data ?? []) as unknown as PedidoRow[];
   return attachClienteRecurrente(rows);
+}
+
+/**
+ * Busca un pedido individual por ID, con la misma forma (PedidoRow) y el
+ * mismo orden de intentos de impresión que `fetchPedidos`.
+ * Útil para deep links, notificaciones push y la ruta dinámica pedidos/[id].
+ */
+export async function fetchPedidoPorId(id: string): Promise<PedidoRow | null> {
+  if (!id) return null;
+
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(SELECT_PEDIDO_COMPLETO)
+    .eq("id", id)
+    .order("created_at", {
+      foreignTable: "pedido_impresion_intentos",
+      ascending: false,
+    })
+    .maybeSingle();
+
+  if (error) {
+    console.warn("Error al buscar pedido por ID:", error.message);
+    throw error;
+  }
+
+  if (!data) return null;
+
+  const rowsConCliente = await attachClienteRecurrente([
+    data as unknown as PedidoRow,
+  ]);
+  return rowsConCliente[0] ?? null;
 }
 
 async function attachClienteRecurrente(
@@ -168,26 +198,31 @@ export async function fetchOcupanteImpresora(
   return data as unknown as OcupanteImpresoraRow;
 }
 
+/**
+ * Datos de contacto/pago de la empresa. Las dos consultas son independientes,
+ * así que se lanzan en paralelo. Con maybeSingle(), una empresa sin fila en
+ * configuracion_empresa devuelve null en lugar de lanzar error.
+ */
 export async function fetchEmpresaContacto(empresaId: string) {
-  const { data, error } = await supabase
-    .from("empresas")
-    .select("ubicacion_url")
-    .eq("id", empresaId)
-    .single();
+  const [empresaRes, configRes] = await Promise.all([
+    supabase
+      .from("empresas")
+      .select("ubicacion_url")
+      .eq("id", empresaId)
+      .maybeSingle(),
+    supabase
+      .from("configuracion_empresa")
+      .select("qr_pago_url")
+      .eq("empresa_id", empresaId)
+      .maybeSingle(),
+  ]);
 
-  if (error) throw error;
-
-  const { data: config, error: errorConfig } = await supabase
-    .from("configuracion_empresa")
-    .select("qr_pago_url")
-    .eq("empresa_id", empresaId)
-    .single();
-
-  if (errorConfig) throw errorConfig;
+  if (empresaRes.error) throw empresaRes.error;
+  if (configRes.error) throw configRes.error;
 
   return {
-    ubicacionUrl: data?.ubicacion_url ?? null,
-    qrPagoUrl: config?.qr_pago_url ?? null,
+    ubicacionUrl: empresaRes.data?.ubicacion_url ?? null,
+    qrPagoUrl: configRes.data?.qr_pago_url ?? null,
   };
 }
 
@@ -319,6 +354,7 @@ export async function eliminarComprobantePago(
       .remove([resultado.rutaStorage]);
 
     if (!errorStorage) resultado.eliminadoDeStorage = true;
+    else resultado.errorStorage = errorStorage.message;
   }
 
   const { error: errorDb, data: filasActualizadas } = await supabase
@@ -328,7 +364,9 @@ export async function eliminarComprobantePago(
     .eq("comprobante_url", comprobanteUrl)
     .select("id");
 
-  if (!errorDb && filasActualizadas && filasActualizadas.length > 0) {
+  if (errorDb) {
+    resultado.errorBD = errorDb.message;
+  } else if (filasActualizadas && filasActualizadas.length > 0) {
     resultado.eliminadoDeBD = true;
   }
 
@@ -376,9 +414,17 @@ export async function registrarEventoPedido(
   if (error) throw error;
 }
 
+/**
+ * Suscripción realtime a los cambios de pedidos de una empresa.
+ *
+ * `canal` identifica de forma única la suscripción. Lista y detalle deben usar
+ * valores distintos (p. ej. "lista" y `detalle-${id}`); si comparten nombre,
+ * cerrar uno cierra el otro.
+ */
 export function suscribirCambiosPedidos(
   empresaId: string,
   onChange: () => void,
+  canal: string = "lista",
 ) {
   if (!empresaId) return () => {};
 
@@ -389,7 +435,7 @@ export function suscribirCambiosPedidos(
     if (channel) supabase.removeChannel(channel);
 
     channel = supabase
-      .channel(`pedidos-realtime-${empresaId}`)
+      .channel(`pedidos-realtime-${canal}-${empresaId}`)
       .on(
         "postgres_changes",
         {

@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { Alert } from "react-native";
 import { useEmpresaActual } from "@/context/EmpresaContext";
 import {
   buildVoucherPublicUrl,
@@ -7,14 +5,23 @@ import {
 } from "@/features/cotizacion/services/voucherPublicoService";
 import type { ResultadoCotizacion } from "@/features/cotizacion/types";
 import { mapResultadoToVoucher } from "@/features/cotizacion/utils/mapResultadoToVoucher";
+import {
+  esErrorTelefonoDuplicado,
+  extraerId,
+} from "@/features/cotizacion/utils/resumenHelpers";
+import { parametrosService } from "@/features/parametros/services/parametrosService";
+import type { VoucherCotizacionWeb } from "@/features/parametros/types";
 import { uriToBase64DataUri } from "@/utils/imageToBase64";
 import { abrirWhatsappConEnlace } from "@/utils/whatsapp";
-import { esErrorTelefonoDuplicado, extraerId } from "@/features/cotizacion/utils/resumenHelpers";
+import { useState } from "react";
+import { Alert } from "react-native";
 
 interface UseEnviarVoucherClienteParams {
   resultado: ResultadoCotizacion | null;
   cantidad: number;
   especificaciones?: any;
+  /** Empresa activa (si no se envía se intenta con `empresa.id` del contexto). */
+  empresaId?: string | null;
   clienteId?: string;
   nombreCliente?: string;
   telefonoCliente?: string;
@@ -23,13 +30,17 @@ interface UseEnviarVoucherClienteParams {
     nombre_razon_social: string;
     telefono: string;
   }) => Promise<string | { id?: string } | void>;
-  onGuardarCotizacion?: (options?: { cliente_id?: string; imagenUri?: string | null }) => Promise<any>;
+  onGuardarCotizacion?: (options?: {
+    cliente_id?: string;
+    imagenUri?: string | null;
+  }) => Promise<any>;
 }
 
 export function useEnviarVoucherCliente({
   resultado,
   cantidad,
   especificaciones,
+  empresaId,
   clienteId,
   nombreCliente = "",
   telefonoCliente = "",
@@ -46,7 +57,9 @@ export function useEnviarVoucherCliente({
     if (generando || !resultado) return;
 
     if (!telefonoCliente.trim()) {
-      setError("Ingresa el teléfono del cliente para poder enviar la cotización.");
+      setError(
+        "Ingresa el teléfono del cliente para poder enviar la cotización.",
+      );
       return;
     }
 
@@ -72,9 +85,13 @@ export function useEnviarVoucherCliente({
             "El teléfono ya pertenece a otro cliente o hubo un error al registrarlo.";
 
           if (esErrorTelefonoDuplicado(errCliente)) {
-            Alert.alert("Teléfono registrado a otro cliente", mensaje, [{ text: "Corregir datos" }]);
+            Alert.alert("Teléfono registrado a otro cliente", mensaje, [
+              { text: "Corregir datos" },
+            ]);
           } else {
-            Alert.alert("No se pudo guardar el cliente", mensaje, [{ text: "Entendido" }]);
+            Alert.alert("No se pudo guardar el cliente", mensaje, [
+              { text: "Entendido" },
+            ]);
           }
           setError(mensaje);
           return;
@@ -82,7 +99,8 @@ export function useEnviarVoucherCliente({
       }
 
       if (!clienteIdResuelto) {
-        const mensaje = "No se pudo vincular un cliente válido. Corrija la información e intente nuevamente.";
+        const mensaje =
+          "No se pudo vincular un cliente válido. Corrija la información e intente nuevamente.";
         Alert.alert("Cliente no identificado", mensaje);
         setError(mensaje);
         return;
@@ -98,44 +116,79 @@ export function useEnviarVoucherCliente({
       }
 
       if (!cotizacionIdResuelta) {
-        Alert.alert("Cotización no guardada", "No se pudo vincular la cotización para publicar el voucher.");
+        Alert.alert(
+          "Cotización no guardada",
+          "No se pudo vincular la cotización para publicar el voucher.",
+        );
         setError("Falta el ID de la cotización para publicar el voucher.");
         return;
       }
 
-      // 3. Preparar imágenes y datos del Voucher
+      // 3. Imágenes y datos base del Voucher
       const logoBase64 = await uriToBase64DataUri(empresa?.logoUrl);
-      const empresaConLogo = empresa ? { ...empresa, logoUrl: logoBase64 ?? empresa.logoUrl } : empresa;
+      const empresaConLogo = empresa
+        ? { ...empresa, logoUrl: logoBase64 ?? empresa.logoUrl }
+        : empresa;
 
       const productImageBase64 = especificaciones?.imagenUri
         ? await uriToBase64DataUri(especificaciones.imagenUri)
         : undefined;
 
       const especificacionesConImagen = especificaciones
-        ? { ...especificaciones, imagenUri: productImageBase64 ?? especificaciones.imagenUri }
+        ? {
+            ...especificaciones,
+            imagenUri: productImageBase64 ?? especificaciones.imagenUri,
+          }
         : especificaciones;
 
-      const voucherData = mapResultadoToVoucher(resultado, {
+      const voucherBase = mapResultadoToVoucher(resultado, {
         cantidad,
         especificaciones: especificacionesConImagen,
         empresa: empresaConLogo,
       });
 
+      // 3.1 Personalización de la cotización web (subtítulo, validez, leyenda, redes)
+      const empresaIdEfectivo = empresaId ?? (empresa as any)?.id ?? null;
+      let cotizacionWeb: VoucherCotizacionWeb | undefined;
+
+      if (empresaIdEfectivo) {
+        try {
+          cotizacionWeb =
+            await parametrosService.getCotizacionWebVoucher(empresaIdEfectivo);
+        } catch (errWeb) {
+          console.warn(
+            "⚠️ No se pudo cargar la personalización de la cotización web:",
+            errWeb,
+          );
+        }
+      }
+
+      const voucherData = {
+        ...voucherBase,
+        ...(cotizacionWeb ? { cotizacionWeb } : {}),
+      };
+
       // 4. Guardar Voucher Público y Enviar WhatsApp
-      const token = await guardarVoucherPublico(cotizacionIdResuelta, voucherData);
+      const token = await guardarVoucherPublico(
+        cotizacionIdResuelta,
+        voucherData,
+      );
       const urlPublica = buildVoucherPublicUrl(token);
       const nombrePiezasResumen =
         resultado.piezas.length === 1
           ? resultado.piezas[0].nombre_pieza
           : `${resultado.piezas.length} piezas`;
-      const mensaje = `Hola ${nombreCliente || ""}, aquí tienes tu cotización de "${
-        nombrePiezasResumen || "tu pedido"
-      }": ${urlPublica}`.trim();
+      const mensaje =
+        `Hola ${nombreCliente || ""}, aquí tienes tu cotización de "${
+          nombrePiezasResumen || "tu pedido"
+        }": ${urlPublica}`.trim();
 
       await abrirWhatsappConEnlace(telefonoCliente, mensaje);
     } catch (e: any) {
       const errorMessage =
-        e?.message || e?.error_description || (typeof e === "string" ? e : JSON.stringify(e, null, 2));
+        e?.message ||
+        e?.error_description ||
+        (typeof e === "string" ? e : JSON.stringify(e, null, 2));
       Alert.alert("Error General", `Ocurrió un inconveniente: ${errorMessage}`);
       setError(`Error al procesar: ${errorMessage}`);
     } finally {

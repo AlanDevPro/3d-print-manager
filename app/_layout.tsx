@@ -1,6 +1,6 @@
 // app/_layout.tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Slot, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -56,7 +56,6 @@ function NotificationManager({ userId }: { userId: string }) {
   // 2. ESCUCHAR CLICS EN NOTIFICACIONES
   usePushNotificationsSetup((data: any) => {
     // Cuando el usuario hace clic en la notificación, la app lo redirige al detalle del pedido.
-    // Usamos `as any` para evitar que Expo Router bloquee la ruta dinámica por tipado estricto.
     if (data?.pedido_id) {
       router.push(`/pedidos/${data.pedido_id}` as any);
     }
@@ -107,7 +106,27 @@ function RootNavigation() {
       <ConfiguredTallerProvider>
         {/* Si hay un usuario con sesión, activamos el gestor de notificaciones */}
         {userId && <NotificationManager userId={userId} />}
-        <Slot />
+
+        {/* 🚀 Stack de Navegación Raíz Profesional */}
+        <Stack
+          screenOptions={{
+            headerShown: false,
+          }}
+        >
+          {/* Pestañas principales y autenticación */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+
+          {/* 📱 Registro explícito de la pantalla de detalle de pedido */}
+          <Stack.Screen
+            name="pedidos/[id]"
+            options={{
+              headerShown: false, // Usamos nuestro propio header con back button
+              presentation: "card",
+              animation: "slide_from_right", // Transición nativa profesional
+            }}
+          />
+        </Stack>
       </ConfiguredTallerProvider>
     </EmpresaProvider>
   );

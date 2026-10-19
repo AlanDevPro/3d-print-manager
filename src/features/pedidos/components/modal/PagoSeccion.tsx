@@ -53,37 +53,37 @@ export function PagoSeccion({
   const [editandoMonto, setEditandoMonto] = useState(false);
   const [nuevoMontoAnticipo, setNuevoMontoAnticipo] = useState("");
 
-  const imagenComprobante = pedido.pago.comprobanteUrl;
+  // 🛡️ Blindaje profesional contra objetos undefined o en proceso de carga
+  const imagenComprobante = pedido?.pago?.comprobanteUrl ?? null;
   const saldoPendiente = Math.max(
     0,
-    pedido.pago.total - pedido.pago.montoCobrado,
+    (pedido?.pago?.total ?? 0) - (pedido?.pago?.montoCobrado ?? 0),
   );
 
-  const esQr = pedido.pago.metodo?.toLowerCase().includes("qr");
-  const esMetodoQr =
-    esQr || pedido.pago.metodo?.toLowerCase().includes("transferencia");
+  const metodoPagoStr = pedido?.pago?.metodo?.toLowerCase() ?? "";
+  const esQr = metodoPagoStr.includes("qr");
+  const esMetodoQr = esQr || metodoPagoStr.includes("transferencia");
 
-  const requiereComprobante = metodoRequiereComprobante(pedido.pago.metodo);
+  const requiereComprobante = metodoRequiereComprobante(pedido?.pago?.metodo);
   const comprobantePresente = Boolean(imagenComprobante);
   const puedeVerificarAnticipo = !requiereComprobante || comprobantePresente;
 
+  const estadoPagoKey = (pedido?.pago?.estado ?? "sin_pagar") as EstadoPago;
   const estadoActualConfig =
-    PAGO_CONFIG[pedido.pago.estado] || PAGO_CONFIG.sin_pagar;
+    PAGO_CONFIG[estadoPagoKey] || PAGO_CONFIG.sin_pagar;
 
-  // 🔧 FIX: el flujo de botones/mensajes ahora se decide por
-  // pedido.pago.verificado (fuente de verdad real), no por pedido.estado.
-  const pagoVerificado = pedido.pago.verificado === true;
+  // 🔧 FIX: el flujo de botones/mensajes se decide por pedido.pago.verificado
+  const pagoVerificado = pedido?.pago?.verificado === true;
 
-  // Misma lógica que useImpresionPedido, para saber si la impresora está
-  // ocupada con OTRA pieza mientras este pedido espera turno.
+  // Misma lógica que useImpresionPedido
   const propiaEnImpresion =
-    Boolean(pedido.impresion?.fechaInicioImpresion) &&
-    pedido.estado === "en_impresion";
-  const impresoraOcupadaPorOtro =
-    !propiaEnImpresion && pedido.impresion?.impresoraEstado === "imprimiendo";
+    Boolean(pedido?.impresion?.fechaInicioImpresion) &&
+    pedido?.estado === "en_impresion";
+  const impresoraOcupadaByOtro =
+    !propiaEnImpresion && pedido?.impresion?.impresoraEstado === "imprimiendo";
 
   const handleConfirmarEntrega = () => {
-    const yaPagado = pedido.pago.estado === "pagado";
+    const yaPagado = pedido?.pago?.estado === "pagado";
 
     Alert.alert(
       yaPagado ? "Confirmar entrega" : "Confirmar pago y entrega",
@@ -99,7 +99,7 @@ export function PagoSeccion({
               setConfirmando(true);
               await confirmarEntregaPedido(
                 pedido.id,
-                (pedido.pago.metodo as MetodoPago) || "efectivo",
+                (pedido?.pago?.metodo as MetodoPago) || "efectivo",
               );
               await onEntregaConfirmada();
             } catch (e: any) {
@@ -148,7 +148,7 @@ export function PagoSeccion({
                 Método registrado
               </Text>
               <Text style={[styles.metodoNombre, { color: theme.textPrimary }]}>
-                {pedido.pago.metodo
+                {pedido?.pago?.metodo
                   ? pedido.pago.metodo.toUpperCase()
                   : "SIN MÉTODO"}
               </Text>
@@ -162,7 +162,7 @@ export function PagoSeccion({
             ]}
           >
             <Ionicons
-              name={PAGO_ICONOS[pedido.pago.estado]}
+              name={PAGO_ICONOS[estadoPagoKey] || "alert-circle-outline"}
               size={13}
               color="#FFFFFF"
             />
@@ -183,13 +183,13 @@ export function PagoSeccion({
           <FilaDetalle
             theme={theme}
             label="Total"
-            valor={formatBs(pedido.pago.total)}
+            valor={formatBs(pedido?.pago?.total ?? 0)}
             icono="calculator-outline"
           />
           <FilaDetalle
             theme={theme}
             label="Cobrado"
-            valor={formatBs(pedido.pago.montoCobrado)}
+            valor={formatBs(pedido?.pago?.montoCobrado ?? 0)}
             icono="wallet-outline"
           />
           <FilaDetalle
@@ -201,8 +201,8 @@ export function PagoSeccion({
           />
         </View>
 
-        {/* Comprobante adjunto solo cuando el pedido está en estado PENDIENTE y aún no se verifica */}
-        {esMetodoQr && pedido.estado === "pendiente" && !pagoVerificado && (
+        {/* Comprobante adjunto */}
+        {esMetodoQr && pedido?.estado === "pendiente" && !pagoVerificado && (
           <View style={styles.seccionComprobanteWrapper}>
             <Text
               style={[styles.comprobanteLabel, { color: theme.textSecondary }]}
@@ -256,14 +256,10 @@ export function PagoSeccion({
           </View>
         )}
 
-        {/* ============================================================
-            1. NO VERIFICADO — solo aplica mientras el pedido está pendiente.
-               Muestra el flujo de verificación (botón, edición de monto,
-               o aviso de que falta comprobante).
-           ============================================================ */}
-        {!pagoVerificado && pedido.estado === "pendiente" && (
+        {/* 1. NO VERIFICADO */}
+        {!pagoVerificado && pedido?.estado === "pendiente" && (
           <>
-            {!pedido.pago.metodo ? (
+            {!pedido?.pago?.metodo ? (
               <View style={styles.esperandoComprobanteBanner}>
                 <Ionicons
                   name="alert-circle-outline"
@@ -369,12 +365,14 @@ export function PagoSeccion({
               <>
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  disabled={cargandoConfirmacion || pedido.pago.total <= 0}
+                  disabled={
+                    cargandoConfirmacion || (pedido?.pago?.total ?? 0) <= 0
+                  }
                   style={[
                     styles.confirmarBtn,
                     {
                       backgroundColor:
-                        pedido.pago.total > 0 ? "#10B981" : "#9CA3AF",
+                        (pedido?.pago?.total ?? 0) > 0 ? "#10B981" : "#9CA3AF",
                     },
                     cargandoConfirmacion && { opacity: 0.7 },
                   ]}
@@ -390,8 +388,8 @@ export function PagoSeccion({
                         color="#FFFFFF"
                       />
                       <Text style={styles.confirmarBtnText}>
-                        {pedido.pago.total > 0
-                          ? pedido.pago.tipo === "pago_final"
+                        {(pedido?.pago?.total ?? 0) > 0
+                          ? pedido?.pago?.tipo === "pago_final"
                             ? "Verificar pago total y pasar a producción"
                             : "Verificar anticipo y pasar a producción"
                           : "Monto total inválido (0 Bs)"}
@@ -411,7 +409,7 @@ export function PagoSeccion({
                   ]}
                   onPress={() => {
                     setNuevoMontoAnticipo(
-                      pedido.pago.montoCobrado
+                      pedido?.pago?.montoCobrado
                         ? pedido.pago.montoCobrado.toString()
                         : "",
                     );
@@ -445,13 +443,10 @@ export function PagoSeccion({
           </>
         )}
 
-        {/* ============================================================
-            2. VERIFICADO + ESTADO "listo" — falta el pago final o solo
-               confirmar entrega (esto ya considera pago.estado internamente).
-           ============================================================ */}
+        {/* 2. VERIFICADO + ESTADO "listo" */}
         {pagoVerificado &&
-          pedido.estado === "listo" &&
-          (pedido.pago.estado === "pagado" ? (
+          pedido?.estado === "listo" &&
+          (pedido?.pago?.estado === "pagado" ? (
             <>
               <View style={styles.verificadoBanner}>
                 <Ionicons name="shield-checkmark" size={16} color="#10B981" />
@@ -532,10 +527,8 @@ export function PagoSeccion({
             </>
           ))}
 
-        {/* ============================================================
-            3. VERIFICADO + ESTADO "entregado"
-           ============================================================ */}
-        {pagoVerificado && pedido.estado === "entregado" && (
+        {/* 3. VERIFICADO + ESTADO "entregado" */}
+        {pagoVerificado && pedido?.estado === "entregado" && (
           <View style={styles.verificadoBanner}>
             <Ionicons name="shield-checkmark" size={16} color="#10B981" />
             <Text style={styles.verificadoBannerText}>
@@ -544,15 +537,10 @@ export function PagoSeccion({
           </View>
         )}
 
-        {/* ============================================================
-            4. VERIFICADO + cualquier otro estado (pendiente-verificado
-               esperando turno, en_cola, en_impresion) — mensaje único que
-               cambia según si la impresora está libre, ocupada con otra
-               pieza, o imprimiendo este mismo pedido.
-           ============================================================ */}
+        {/* 4. VERIFICADO + OTROS ESTADOS */}
         {pagoVerificado &&
-          pedido.estado !== "listo" &&
-          pedido.estado !== "entregado" && (
+          pedido?.estado !== "listo" &&
+          pedido?.estado !== "entregado" && (
             <View
               style={[
                 styles.verificadoBannerPro,
@@ -570,7 +558,7 @@ export function PagoSeccion({
               >
                 <Ionicons
                   name={
-                    impresoraOcupadaPorOtro
+                    impresoraOcupadaByOtro
                       ? "hourglass-outline"
                       : propiaEnImpresion
                         ? "print-outline"
@@ -582,7 +570,7 @@ export function PagoSeccion({
               </View>
               <View style={styles.proTextContainer}>
                 <Text style={[styles.proTitleText, { color: theme.primary }]}>
-                  {impresoraOcupadaPorOtro
+                  {impresoraOcupadaByOtro
                     ? "Pago verificado — Esperando impresora"
                     : propiaEnImpresion
                       ? "Pago verificado — Impresión en curso"
@@ -591,7 +579,7 @@ export function PagoSeccion({
                 <Text
                   style={[styles.proDescText, { color: theme.textSecondary }]}
                 >
-                  {impresoraOcupadaPorOtro
+                  {impresoraOcupadaByOtro
                     ? "La impresora está ocupada terminando otra pieza. En cuanto quede libre, podrás iniciar la impresión de este pedido."
                     : propiaEnImpresion
                       ? "La impresora se encuentra trabajando en la pieza. Esperando a que finalice para completar el ciclo."

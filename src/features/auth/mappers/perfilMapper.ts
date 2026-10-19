@@ -1,6 +1,14 @@
-// src/features/auth/mappers/perfilMapper.ts
 import type { Profile, RolUsuario } from "@/types/database";
 import type { AccountInfo } from "../types";
+
+/** Forma mínima del perfil que expone AuthContext */
+export interface PerfilContexto {
+  full_name?: string | null;
+  email?: string | null;
+  telefono?: string | null;
+  avatar_url?: string | null;
+  rol?: string | null;
+}
 
 export function mapDbToAccount(
   perfil: Profile | null,
@@ -16,6 +24,20 @@ export function mapDbToAccount(
     avatarUrl: perfil?.avatar_url ?? null,
     rol: (empresaMiembro?.rol as RolUsuario) ?? "cliente",
     empresaId: empresaMiembro?.empresa_id,
+  };
+}
+
+export function mapPerfilContextoToAccount(
+  perfil: PerfilContexto | null | undefined,
+  authUser: { id: string; email?: string | null } | null | undefined,
+): AccountInfo {
+  return {
+    id: authUser?.id ?? "",
+    nombre: perfil?.full_name ?? "",
+    email: perfil?.email || authUser?.email || "",
+    telefono: perfil?.telefono ?? "",
+    avatarUrl: perfil?.avatar_url || null,
+    rol: (perfil?.rol as RolUsuario) ?? "cliente",
   };
 }
 

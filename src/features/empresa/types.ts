@@ -6,11 +6,19 @@ export interface EmpresaInfo {
   razonSocial: string;
   direccionFiscal: string;
   ciudad: string;
+  ubicacionUrl: string | null;
   whatsapp: string;
   instagram: string;
   facebook: string;
   sitioWeb: string;
   garantia: string;
+}
+
+export type EmpresaCambios = Partial<EmpresaInfo>;
+
+export interface Coordenadas {
+  latitude: number;
+  longitude: number;
 }
 
 export const EMPRESA_VACIA: EmpresaInfo = {
@@ -20,6 +28,7 @@ export const EMPRESA_VACIA: EmpresaInfo = {
   razonSocial: "",
   direccionFiscal: "",
   ciudad: "Sucre, Chuquisaca",
+  ubicacionUrl: null,
   whatsapp: "+591 76688760",
   instagram: "@jedd3dlab",
   facebook: "",

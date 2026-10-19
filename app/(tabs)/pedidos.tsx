@@ -1,27 +1,21 @@
 // app/(tabs)/pedidos.tsx
-// Panel de pedidos — JEDD3DLAB
-
 import {
-  DetallePedidoModal,
   PedidoCard,
   PedidosEmptyState,
   PedidosHeader,
-  usePedidoActions,
   usePedidos,
 } from "@/features/pedidos";
 import { useTheme } from "@/hooks/useTheme";
-import React, { useMemo, useState } from "react";
+import { useRouter } from "expo-router";
+import React from "react";
 import { FlatList, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PedidosScreen() {
   const { theme } = useTheme();
-
-  // 1. Guardar únicamente el ID en el estado local para evitar datos obsoletos (Stale Props)
-  const [pedidoActivoId, setPedidoActivoId] = useState<string | null>(null);
+  const router = useRouter();
 
   const {
-    pedidos,
     conteos,
     kpis,
     pedidosUrgentes,
@@ -31,30 +25,11 @@ export default function PedidosScreen() {
     busqueda,
     setBusqueda,
     recargar,
-    actualizarPedidoLocal,
     cargando,
   } = usePedidos();
 
-  // Desestructuración de acciones requeridas por la vista y el modal
-  const {
-    cambiarEstado,
-    confirmarVerificacionPago,
-    toggleChecklist,
-    abrirWhatsapp,
-    llamarCliente,
-    cargandoConfirmacion,
-  } = usePedidoActions(actualizarPedidoLocal, recargar);
-
-  // 2. Derivar la referencia viva buscando de forma segura en ambas listas
-  const pedidoActivo = useMemo(() => {
-    if (!pedidoActivoId) return null;
-    // Buscamos primero en la lista filtrada y como respaldo en la lista global
-    return (
-      pedidosFiltrados.find((p) => p.id === pedidoActivoId) ||
-      pedidos.find((p) => p.id === pedidoActivoId) ||
-      null
-    );
-  }, [pedidos, pedidosFiltrados, pedidoActivoId]);
+  const abrirDetalle = (id: string) =>
+    router.push({ pathname: "/pedidos/[id]", params: { id } });
 
   const getEmptyStateProps = () => {
     switch (filtro) {
@@ -117,7 +92,7 @@ export default function PedidosScreen() {
             totalPedidos={conteos.todos ?? 0}
             kpis={kpis}
             pedidosUrgentes={pedidosUrgentes}
-            onSeleccionarPedido={(pedido) => setPedidoActivoId(pedido.id)}
+            onSeleccionarPedido={(p) => abrirDetalle(p.id)}
             busqueda={busqueda}
             onCambiarBusqueda={setBusqueda}
             filtro={filtro}
@@ -129,30 +104,12 @@ export default function PedidosScreen() {
           <PedidoCard
             theme={theme}
             pedido={item}
-            onPress={() => setPedidoActivoId(item.id)}
+            onPress={() => abrirDetalle(item.id)}
           />
         )}
         ListEmptyComponent={
-          <PedidosEmptyState
-            theme={theme}
-            icono={emptyStateProps.icono}
-            mensaje={emptyStateProps.mensaje}
-            subtitulo={emptyStateProps.subtitulo}
-            accionSugerida={emptyStateProps.accionSugerida}
-          />
+          <PedidosEmptyState theme={theme} {...emptyStateProps} />
         }
-      />
-
-      <DetallePedidoModal
-        pedido={pedidoActivo}
-        theme={theme}
-        onClose={() => setPedidoActivoId(null)}
-        onCambiarEstado={cambiarEstado}
-        onToggleChecklist={toggleChecklist}
-        onVerificarPago={confirmarVerificacionPago}
-        onLlamar={llamarCliente}
-        onWhatsapp={abrirWhatsapp}
-        cargandoConfirmacion={cargandoConfirmacion}
       />
     </SafeAreaView>
   );

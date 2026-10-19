@@ -1,3 +1,4 @@
+// src/features/pedidos/components/modal/ClienteSeccion.tsx
 import * as Linking from "expo-linking";
 import React from "react";
 import { Alert, StyleSheet, View } from "react-native";
@@ -21,13 +22,12 @@ export function ClienteSeccion({
   onLlamar,
   onWhatsapp,
 }: ClienteSeccionProps) {
-  const esRecoger = pedido.envio.tipo === "recoger";
-
-  // Acceso directo y seguro gracias a que tu tipo `Pedido` ya lo define correctamente
-  const ubicacionEnvioUrl = pedido.envio.ubicacionUrl;
+  // 🛠️ FIX: Uso seguro de encadenamiento opcional (?.) para evitar caídas si pedido.envio es undefined
+  const esRecoger = pedido?.envio?.tipo === "recoger";
+  const ubicacionEnvioUrl = pedido?.envio?.ubicacionUrl;
 
   const handleTercerBoton = () => {
-    if (!pedido.cliente.telefono) {
+    if (!pedido?.cliente?.telefono) {
       Alert.alert(
         "Aviso",
         "El cliente no cuenta con un número de teléfono registrado.",
@@ -45,16 +45,17 @@ export function ClienteSeccion({
         );
         return;
       }
-      const mensaje = `Hola ${pedido.cliente.nombre}, aquí tienes la ubicación de nuestro local para recoger tu pedido: ${ubicacionLocalUrl}`;
+      const mensaje = `Hola ${pedido?.cliente?.nombre ?? "Cliente"}, aquí tienes la ubicación de nuestro local para recoger tu pedido: ${ubicacionLocalUrl}`;
       Linking.openURL(
         `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`,
       );
     } else {
       // 2. Envío a domicilio: abrir WhatsApp con la ubicación de entrega exacta o dirección
-      const direccionTexto = pedido.cliente.direccion || "Dirección registrada";
+      const direccionTexto =
+        pedido?.cliente?.direccion || "Dirección registrada";
       const destinoEntrega = ubicacionEnvioUrl || direccionTexto;
 
-      const mensaje = `Hola ${pedido.cliente.nombre}, te escribo para coordinar la entrega de tu pedido en la siguiente ubicación/dirección: ${destinoEntrega}`;
+      const mensaje = `Hola ${pedido?.cliente?.nombre ?? "Cliente"}, te escribo para coordinar la entrega de tu pedido en la siguiente ubicación/dirección: ${destinoEntrega}`;
 
       Linking.openURL(
         `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`,
@@ -67,23 +68,23 @@ export function ClienteSeccion({
       <FilaDetalle
         theme={theme}
         label="Nombre"
-        valor={pedido.cliente.nombre}
+        valor={pedido?.cliente?.nombre ?? "Sin nombre"}
         icono="person-circle-outline"
       />
       <FilaDetalle
         theme={theme}
         label="Teléfono"
-        valor={pedido.cliente.telefono}
+        valor={pedido?.cliente?.telefono ?? "Sin teléfono"}
         icono="call-outline"
       />
       <FilaDetalle
         theme={theme}
         label="Dirección"
-        valor={pedido.envio.envioDireccion}
+        valor={pedido?.envio?.envioDireccion ?? "Sin dirección de envío"}
         icono="location-outline"
       />
 
-      {!!pedido.cliente.notas && (
+      {!!pedido?.cliente?.notas && (
         <FilaDetalle
           theme={theme}
           label="Notas"

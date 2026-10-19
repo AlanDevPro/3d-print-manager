@@ -1,17 +1,68 @@
 import {
+  CotizacionWebValores,
   ImpresoraDepreciacion,
   PARAMETROS_VACIOS,
   ParametrosOperativos,
+  RedSocialItem,
   ReglaMargenGanancia,
   esMonedaValida,
 } from "../types";
+
+/** Acepta jsonb (array) o string JSON y devuelve una lista segura. */
+export function parseRedes(raw: unknown): RedSocialItem[] {
+  let data: unknown = raw;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(data)) return [];
+
+  return data
+    .filter(Boolean)
+    .map((r: any, i: number) => {
+      const nombre = String(r?.nombre ?? "").toLowerCase();
+      return {
+        id: String(r?.id ?? `${nombre}_${i}`),
+        nombre,
+        url: String(r?.url ?? ""),
+      };
+    })
+    .filter((r) => r.nombre);
+}
+
+/**
+ * Normaliza la personalización de cotización web desde cualquier origen:
+ * objeto camelCase (`cotizacionWeb`) o fila cruda de BD (snake_case).
+ */
+export function normalizarCotizacionWeb(source: any): CotizacionWebValores {
+  const cw = source?.cotizacionWeb ?? {};
+  const dias = Number(
+    cw.diasValidezCotizacion ??
+      source?.dias_validez_cotizacion ??
+      source?.pdf?.diasValidezCotizacion ??
+      15,
+  );
+
+  return {
+    subtituloHeader: String(
+      cw.subtituloHeader ?? source?.subtitulo_cotizacion ?? "",
+    ),
+    diasValidezCotizacion: dias > 0 ? dias : 15,
+    leyendaPiePagina: String(
+      cw.leyendaPiePagina ?? source?.leyenda_pie_pagina ?? "",
+    ),
+    redesSociales: parseRedes(cw.redesSociales ?? source?.redes_sociales),
+  };
+}
 
 export function mapDbToParametros(
   config: any,
   impresorasDb: any[],
   reglasDb: any[],
 ): ParametrosOperativos {
-  // 🟢 Mapeo simplificado sin rangos
   const reglasMargen: ReglaMargenGanancia[] = (reglasDb || []).map((r) => ({
     id: String(r.id ?? ""),
     nombre: String(r.nombre ?? "Sin nombre"),
@@ -30,6 +81,7 @@ export function mapDbToParametros(
 
   const monedaDb = config?.moneda ?? "BOB";
   const monedaPrincipal = esMonedaValida(monedaDb) ? monedaDb : "BOB";
+  const cotizacionWeb = normalizarCotizacionWeb(config);
 
   const resultado: ParametrosOperativos = {
     id: config?.empresa_id ? String(config.empresa_id) : undefined,
@@ -39,7 +91,6 @@ export function mapDbToParametros(
       tarifaElectricaKwh: Number(config?.costo_kwh ?? 0.8),
       reglasMargen,
     },
-    // 💡 Lectura correcta directa de la base de datos hacia el estado de la app
     manoObra: {
       sueldoMensual: Number(config?.sueldo_mensual ?? 0),
       tiempoInvertidoMinutos: Number(config?.tiempo_dedicacion_minutos ?? 0),
@@ -49,8 +100,9 @@ export function mapDbToParametros(
     envio: { ...PARAMETROS_VACIOS.envio },
     pdf: {
       ...PARAMETROS_VACIOS.pdf,
-      diasValidezCotizacion: Number(config?.dias_validez_cotizacion ?? 15),
+      diasValidezCotizacion: cotizacionWeb.diasValidezCotizacion,
     },
+    cotizacionWeb,
     respaldo: { ...PARAMETROS_VACIOS.respaldo },
     avanzados: {
       costoOperativoFijoMensual: Number(
@@ -67,6 +119,10 @@ export function mapDbToParametros(
   return resultado;
 }
 
+/**
+ * Payload para `configuracion_empresa`.
+ * Solo incluye columnas que existen en la tabla.
+ */
 export function mapParametrosToDbConfig(
   empresaId: string,
   parametros: ParametrosOperativos,
@@ -74,23 +130,40 @@ export function mapParametrosToDbConfig(
   const sueldo = parametros.manoObra?.sueldoMensual ?? 0;
   const horasMes = 160;
   const costoHoraManoObra =
-    sueldo > 0 ? sueldo / horasMes : (parametros.manoObra?.costoHora ?? 0);
+    sueldo > 0
+      ? sueldo / horasMes
+      : (parametros.costo_mano_obra_hora ??
+        parametros.manoObra?.costoHora ??
+        0);
+
+  const web = normalizarCotizacionWeb(parametros);
+
+  const redesLimpias = (web.redesSociales ?? []).map((r) => ({
+    id: r.id,
+    nombre: r.nombre.toLowerCase(),
+    url: r.url.trim(),
+  }));
 
   return {
     empresa_id: empresaId,
+    moneda: parametros.tarifas?.monedaPrincipal ?? "BOB",
     costo_kwh: parametros.tarifas?.tarifaElectricaKwh ?? 0.8,
     costo_mano_obra_hora: Number(costoHoraManoObra.toFixed(2)),
     horas_laborables_mes: horasMes,
-    moneda: parametros.tarifas?.monedaPrincipal ?? "BOB",
-    // 💡 Inclusión obligatoria de los nuevos campos para que viajen a Supabase
     sueldo_mensual: sueldo,
     tiempo_dedicacion_minutos: parametros.manoObra?.tiempoInvertidoMinutos ?? 0,
-    costo_operativo_fijo_mensual:
-      parametros.avanzados?.costoOperativoFijoMensual ?? 0,
     tasa_fallo_defecto_pct: parametros.avanzados?.tasaFalloDefectoPct ?? 10,
     impuesto_pct: parametros.avanzados?.impuestoPct ?? 0,
     margen_ganancia_defecto_pct:
       parametros.avanzados?.margenGananciaDefectoPct ?? 30,
+    // Cotización web
+    subtitulo_cotizacion: (web.subtituloHeader ?? "").trim(),
+    dias_validez_cotizacion: Math.max(
+      1,
+      Math.round(Number(web.diasValidezCotizacion) || 15),
+    ),
+    leyenda_pie_pagina: (web.leyendaPiePagina ?? "").trim(),
+    redes_sociales: redesLimpias,
     updated_at: new Date().toISOString(),
   };
 }

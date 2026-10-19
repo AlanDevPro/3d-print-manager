@@ -14,7 +14,6 @@ import {
   View,
 } from "react-native";
 import { supabase } from "../../../../supabase/client";
-import { ParametroCampoNumero } from "../../../components/ui/ParametroCampo";
 import { parametrosStyles } from "./styles";
 
 interface EnvioValores {
@@ -228,8 +227,9 @@ export function EnvioSection({
   return (
     <View style={styles.containerPrincipal}>
       {/* ========================================================= */}
-      {/* SECCIÓN 1: TARIFAS DE ENVÍO */}
+      {/* SECCIÓN 1: TARIFAS DE ENVÍO (COMENTADA) */}
       {/* ========================================================= */}
+      {/* 
       <View
         style={[
           parametrosStyles.card,
@@ -263,7 +263,6 @@ export function EnvioSection({
 
         {expandidoEnvios && (
           <View style={styles.contentContainer}>
-            {/* Campo 1: Recogida en Local */}
             <View style={styles.campoContainerWrapper}>
               <ParametroCampoNumero
                 label="Recogida en Local"
@@ -274,7 +273,6 @@ export function EnvioSection({
               />
             </View>
 
-            {/* Campo 2: Envíos Locales / Delivery */}
             <View style={styles.campoContainerWrapper}>
               <ParametroCampoNumero
                 label="Envíos Locales / Delivery"
@@ -287,7 +285,6 @@ export function EnvioSection({
               />
             </View>
 
-            {/* Campo 3: Envíos Nacionales / Courier */}
             <View style={styles.campoContainerWrapper}>
               <ParametroCampoNumero
                 label="Envíos Nacionales / Courier"
@@ -302,6 +299,7 @@ export function EnvioSection({
           </View>
         )}
       </View>
+      */}
 
       {/* ========================================================= */}
       {/* SECCIÓN 2: RESUMEN HISTÓRICO POR MÉTODOS DE PAGO            */}
@@ -413,7 +411,6 @@ export function EnvioSection({
                       },
                     ]}
                   >
-                    {/* Ingresos Totales (Icono de tendencia alcista verde) */}
                     <View style={styles.filaMétrica}>
                       <View style={styles.metricaLabelContainer}>
                         <Ionicons
@@ -430,7 +427,6 @@ export function EnvioSection({
                       </Text>
                     </View>
 
-                    {/* Egresos Totales (Icono de tendencia bajista rojo) */}
                     <View style={styles.filaMétrica}>
                       <View style={styles.metricaLabelContainer}>
                         <Ionicons
@@ -454,7 +450,6 @@ export function EnvioSection({
                       ]}
                     />
 
-                    {/* Balance Neto */}
                     <View style={styles.filaMétrica}>
                       <View style={styles.metricaLabelContainer}>
                         <Ionicons

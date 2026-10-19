@@ -1,11 +1,12 @@
+// src/features/auth/hooks/usePerfilHibrido.ts
 import { QUERY_KEYS } from "@/constants/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { supabase } from "../../../../supabase/client";
 import {
-    getProfile,
-    updateProfile,
-    UserProfile,
+  getProfile,
+  updateProfile,
+  UserProfile,
 } from "../services/perfilService";
 
 export function usePerfilHibrido(userId: string | null | undefined) {

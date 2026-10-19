@@ -2,11 +2,11 @@
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
-import { DiaMesModal } from "@/features/finanzas/components/Diamesmodal";
+import { DiaMesModal } from "@/features/finanzas/components/DiaMesModal";
 import { ListaMovimientos } from "@/features/finanzas/components/ListaMovimientos";
-import { MonthIconSelector } from "@/features/finanzas/components/Monthiconselector";
-import { PaginacionNumerica } from "@/features/finanzas/components/Paginacionnumerica";
-import { WeekDaySelector } from "@/features/finanzas/components/Weekdayselector";
+import { MonthIconSelector } from "@/features/finanzas/components/MonthIconSelector";
+import { PaginacionNumerica } from "@/features/finanzas/components/PaginaIconNumerica";
+import { WeekDaySelector } from "@/features/finanzas/components/WeekDaySelector";
 import { Periodo } from "../types";
 
 import { useMovimientosPorMes } from "../hooks/useMovimientosPorMes";

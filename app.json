@@ -8,7 +8,10 @@
     "scheme": "cotizador3d",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "config": {
+        "googleMapsApiKey": "AIzaSyC-WpR5EyaTr4QLHsgRtrNOwCEWojhCuO8"
+      }
     },
     "android": {
       "predictiveBackGestureEnabled": false,
@@ -19,6 +22,11 @@
         "foregroundImage": "./src/assets/images/android-icon-foreground.png",
         "backgroundImage": "./src/assets/images/android-icon-background.png",
         "monochromeImage": "./src/assets/images/android-icon-monochrome.png"
+      },
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyC-WpR5EyaTr4QLHsgRtrNOwCEWojhCuO8"
+        }
       }
     },
     "web": {
@@ -50,7 +58,13 @@
       "expo-font",
       "expo-image",
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Necesitamos tu ubicación para registrar la ubicación exacta de tu taller."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

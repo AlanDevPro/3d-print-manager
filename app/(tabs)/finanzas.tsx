@@ -24,7 +24,7 @@ import { Periodo } from "@/features/finanzas/types";
 import { puedeVerFinanzas } from "@/features/finanzas/utils/finanzasAcceso";
 import {
   calcularCostoPorGramo,
-  calcularPuntoEquilibrio
+  calcularPuntoEquilibrio,
 } from "@/features/finanzas/utils/finanzasCalculos";
 
 import {
@@ -37,7 +37,7 @@ import KPICardsGrid from "@/features/finanzas/components/graficos/KPICardsGrid";
 import ParetoProductosChart from "@/features/finanzas/components/graficos/ParetoProductosChart";
 import { MetodoPagoBar } from "@/features/finanzas/components/MetodoPagoBar";
 import { MetricasClaveCard } from "@/features/finanzas/components/MetricasClaveCard";
-import { MovimientosPeriodoView } from "@/features/finanzas/components/Movimientosperiodoview";
+import { MovimientosPeriodoView } from "@/features/finanzas/components/MovimientosPeriodoView";
 import { PeriodoSelector } from "@/features/finanzas/components/PeriodoSelector";
 import { PuntoEquilibrioCard } from "@/features/finanzas/components/PuntoEquilibrioCard";
 

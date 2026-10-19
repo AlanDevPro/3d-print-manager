@@ -14,7 +14,6 @@ export const METADATA_MONEDAS: Record<MonedaCodigo, DetalleMoneda> = {
   EUR: { codigo: "EUR", simbolo: "€", nombre: "Euro" },
 };
 
-// 🟢 Nuevo modelo adaptado a la tabla sin rangos
 export interface ReglaMargenGanancia {
   id: string;
   nombre: string;
@@ -56,6 +55,42 @@ export interface PersonalizacionPdf {
   diasValidezCotizacion?: number;
 }
 
+/** Red social configurable (id = clave de red: whatsapp, instagram, ...) */
+export interface RedSocialItem {
+  id: string;
+  nombre: string;
+  /** Valor tal cual lo escribe el usuario (número, @usuario o URL). */
+  url: string;
+}
+
+/** Personalización de la cotización web (persistida en configuracion_empresa). */
+export interface CotizacionWebValores {
+  subtituloHeader?: string;
+  diasValidezCotizacion?: number;
+  leyendaPiePagina?: string;
+  redesSociales?: RedSocialItem[];
+}
+
+/** Snapshot que viaja dentro de cotizaciones.voucher_data.cotizacionWeb */
+export interface VoucherRedSocial {
+  nombre: string;
+  url: string;
+}
+
+export interface VoucherCotizacionWeb {
+  subtituloHeader: string;
+  diasValidez: number;
+  fechaEmision: string;
+  validaHasta: string;
+  leyendaPiePagina: string;
+  redesSociales: VoucherRedSocial[];
+  qrPagoUrl: string | null;
+  qrPagoTitular: string | null;
+  garantia: string | null;
+  sitioWeb: string | null;
+  ubicacionUrl: string | null;
+}
+
 export interface RespaldoExportacion {
   backupNubeActivo?: boolean;
 }
@@ -80,6 +115,7 @@ export interface ConfigParametros {
   impresoras?: ImpresoraDepreciacion[];
   envio?: TarifasEnvio;
   pdf?: PersonalizacionPdf;
+  cotizacionWeb?: CotizacionWebValores;
   respaldo?: RespaldoExportacion;
   avanzados?: ParametrosAvanzados;
   costo_mano_obra_hora?: number;
@@ -113,6 +149,12 @@ export const PARAMETROS_VACIOS: ConfigParametros = {
     piePaginaPdf: "",
     mostrarDesgloseTecnicoCliente: false,
     diasValidezCotizacion: 15,
+  },
+  cotizacionWeb: {
+    subtituloHeader: "",
+    diasValidezCotizacion: 15,
+    leyendaPiePagina: "",
+    redesSociales: [],
   },
   respaldo: {
     backupNubeActivo: true,
