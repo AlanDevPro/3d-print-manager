@@ -1,18 +1,22 @@
+import { useAuth } from "@/context/AuthContext";
 import { ConfiguracionTallerProvider } from "@/context/ConfiguracionTallerContext";
 import { EmpresaProvider } from "@/context/EmpresaContext";
 import React from "react";
 
-export function AppDataProvider({
-  userId,
-  children,
-}: {
+interface AppDataProviderProps {
   userId: string | null;
   children: React.ReactNode;
-}) {
+}
+
+export function AppDataProvider({ userId, children }: AppDataProviderProps) {
+  const { initialized, isAuthenticated } = useAuth();
+
+  // Solo pasamos un userId activo cuando la sesión está resuelta y autenticada
+  const effectiveUserId = initialized && isAuthenticated ? userId : null;
+
   return (
-    <EmpresaProvider userId={userId}>
-      <ConfiguracionTallerProvider userId={userId}>
-        {/* cuando tengas Catalogo/Inventario, van aquí anidados igual */}
+    <EmpresaProvider userId={effectiveUserId}>
+      <ConfiguracionTallerProvider userId={effectiveUserId}>
         {children}
       </ConfiguracionTallerProvider>
     </EmpresaProvider>

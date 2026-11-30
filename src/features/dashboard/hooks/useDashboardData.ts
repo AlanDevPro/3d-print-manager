@@ -1,7 +1,7 @@
 // src/features/dashboard/hooks/useDashboardData.ts
 import { useEmpresa } from "@/context/EmpresaContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { supabase } from "../../../../supabase/client";
 import {
   mapCotizacionToUI,
@@ -26,9 +26,11 @@ type DashboardDataResponse = {
 export function useDashboardData() {
   const { empresa } = useEmpresa();
   const queryClient = useQueryClient();
+  const queryClientRef = useRef(queryClient);
+  queryClientRef.current = queryClient;
+
   const empresaId = empresa?.id;
 
-  // Fetching unificado mediante TanStack Query
   const { data, isLoading, isFetching, error, refetch } =
     useQuery<DashboardDataResponse>({
       queryKey: ["dashboardData", empresaId],
@@ -73,31 +75,38 @@ export function useDashboardData() {
       enabled: !!empresaId,
     });
 
-  // Suscripción en tiempo real a cambios en la base de datos Supabase
   useEffect(() => {
     if (!empresaId) return;
 
-    const channel = supabase
-      .channel(`dashboard-realtime-${empresaId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          filter: `empresa_id=eq.${empresaId}`,
-        },
-        () => {
-          queryClient.invalidateQueries({
-            queryKey: ["dashboardData", empresaId],
-          });
-        },
-      )
-      .subscribe();
+    const channelName = `dashboard-realtime-${empresaId}`;
+    const existingChannel = supabase
+      .getChannels()
+      .find((ch) => ch.topic === `realtime:${channelName}`);
+
+    if (existingChannel) {
+      supabase.removeChannel(existingChannel);
+    }
+
+    const channel = supabase.channel(channelName).on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        filter: `empresa_id=eq.${empresaId}`,
+      },
+      () => {
+        queryClientRef.current.invalidateQueries({
+          queryKey: ["dashboardData", empresaId],
+        });
+      },
+    );
+
+    channel.subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [empresaId, queryClient]);
+  }, [empresaId]);
 
   return {
     loading: isLoading,

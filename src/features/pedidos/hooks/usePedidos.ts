@@ -1,8 +1,7 @@
-//src/features/pedidos/hooks/usePedidos.ts
+// src/features/pedidos/hooks/usePedidos.ts
 import { useEmpresaActual } from "@/context/EmpresaContext";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppState, AppStateStatus } from "react-native";
-import { supabase } from "../../../../supabase/client";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { estadoConfig, ESTADOS } from "../constants";
 import { mapPedidosFromDb } from "../mappers/pedidosMapper";
 import {
@@ -13,7 +12,7 @@ import { EstadoPedido, Pedido } from "../types";
 import { calcularPrioridad } from "../utils/fechas";
 
 export function usePedidos() {
-  const { empresaId } = useEmpresaActual();
+  const { empresaId, rol, cargando: cargandoEmpresa } = useEmpresaActual();
 
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -21,8 +20,16 @@ export function usePedidos() {
   const [filtro, setFiltro] = useState<EstadoPedido | "todos">("todos");
   const [busqueda, setBusqueda] = useState("");
 
+  const puedeGestionarPedidos = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
+
   const cargarPedidos = useCallback(async () => {
+    if (cargandoEmpresa) return;
+
     if (!empresaId) {
+      setPedidos([]);
       setCargando(false);
       return;
     }
@@ -36,33 +43,30 @@ export function usePedidos() {
     } finally {
       setCargando(false);
     }
-  }, [empresaId]);
+  }, [empresaId, cargandoEmpresa]);
+
+  const cargarPedidosRef = useRef(cargarPedidos);
+  cargarPedidosRef.current = cargarPedidos;
 
   useEffect(() => {
-    cargarPedidos();
+    if (cargandoEmpresa) return;
+
+    void cargarPedidosRef.current();
+
     if (!empresaId) return;
 
-    const unsubscribe = suscribirCambiosPedidos(empresaId, cargarPedidos);
-
-    // Al volver a primer plano, el socket de Realtime pudo haberse caído
-    // silenciosamente en background. Forzamos reconexión + refetch.
-    const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (nextState === "active") {
-        supabase.realtime.connect();
-        cargarPedidos();
-      }
-    };
-
-    const appStateSub = AppState.addEventListener(
-      "change",
-      handleAppStateChange,
+    const unsubscribe = suscribirCambiosPedidos(
+      empresaId,
+      () => {
+        void cargarPedidosRef.current();
+      },
+      "lista",
     );
 
     return () => {
       unsubscribe();
-      appStateSub.remove();
     };
-  }, [empresaId, cargarPedidos]);
+  }, [empresaId, cargandoEmpresa]);
 
   const actualizarPedidoLocal = useCallback(
     (id: string, cambios: Partial<Pedido>) => {
@@ -127,8 +131,11 @@ export function usePedidos() {
   }, [pedidos, filtro, busqueda]);
 
   return {
+    empresaId,
+    rol,
+    puedeGestionarPedidos,
     pedidos,
-    cargando,
+    cargando: cargando || cargandoEmpresa,
     error,
     filtro,
     setFiltro,

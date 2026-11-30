@@ -29,10 +29,38 @@ interface EnvioSectionProps {
 }
 
 interface MetodoResumen {
-  metodo: string;
+  clave: string;
+  etiqueta: string;
   totalIngresos: number;
   totalEgresos: number;
   balance: number;
+  tieneMovimientos: boolean;
+}
+
+const METODOS_BASE: { clave: string; etiqueta: string }[] = [
+  { clave: "QR", etiqueta: "QR" },
+  { clave: "EFECTIVO", etiqueta: "Efectivo" },
+  { clave: "TRANSFERENCIA", etiqueta: "Transferencia" },
+];
+
+function normalizarClaveMetodo(raw?: string | null): string {
+  const valor = (raw || "OTRO").trim().toUpperCase();
+  if (valor.includes("QR")) return "QR";
+  if (valor.includes("EFECTIVO") || valor.includes("CASH")) return "EFECTIVO";
+  if (
+    valor.includes("TRANSFERENCIA") ||
+    valor.includes("BANCO") ||
+    valor.includes("BANK")
+  ) {
+    return "TRANSFERENCIA";
+  }
+  return valor;
+}
+
+function formatearEtiquetaMetodo(clave: string): string {
+  const base = METODOS_BASE.find((m) => m.clave === clave);
+  if (base) return base.etiqueta;
+  return clave.charAt(0) + clave.slice(1).toLowerCase();
 }
 
 export function EnvioSection({
@@ -47,8 +75,17 @@ export function EnvioSection({
   const [expandidoFinanzas, setExpandidoFinanzas] = useState(true);
 
   const [cargandoFinanzas, setCargandoFinanzas] = useState(false);
-  const [metodosResumen, setMetodosResumen] = useState<MetodoResumen[]>([]);
-  const [metodoSeleccionado, setMetodoSeleccionado] = useState<string>("");
+  const [metodosResumen, setMetodosResumen] = useState<MetodoResumen[]>(() =>
+    METODOS_BASE.map((m) => ({
+      clave: m.clave,
+      etiqueta: m.etiqueta,
+      totalIngresos: 0,
+      totalEgresos: 0,
+      balance: 0,
+      tieneMovimientos: false,
+    })),
+  );
+  const [metodoSeleccionado, setMetodoSeleccionado] = useState<string>("QR");
 
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [subiendoQr, setSubiendoQr] = useState(false);
@@ -66,9 +103,7 @@ export function EnvioSection({
           .eq("empresa_id", empresaId)
           .maybeSingle();
 
-        if (configData?.qr_pago_url) {
-          setQrUrl(configData.qr_pago_url);
-        }
+        setQrUrl(configData?.qr_pago_url ?? null);
 
         // 2. Cargar ingresos históricos por método
         const { data: ingresosData, error: errIng } = await supabase
@@ -86,45 +121,57 @@ export function EnvioSection({
 
         if (errEgr) throw errEgr;
 
-        // 4. Agrupar dinámicamente por métodos de pago
+        // 4. Inicializar siempre con QR, Efectivo y Transferencia en 0
         const mapaMetodos: Record<
           string,
-          { ingresos: number; egresos: number }
+          { ingresos: number; egresos: number; movimientos: number }
         > = {};
 
+        METODOS_BASE.forEach((m) => {
+          mapaMetodos[m.clave] = { ingresos: 0, egresos: 0, movimientos: 0 };
+        });
+
         (ingresosData || []).forEach((item) => {
-          const metodoNorm = (item.metodo || "OTRO").trim().toUpperCase();
-          if (!mapaMetodos[metodoNorm]) {
-            mapaMetodos[metodoNorm] = { ingresos: 0, egresos: 0 };
+          const clave = normalizarClaveMetodo(item.metodo);
+          if (!mapaMetodos[clave]) {
+            mapaMetodos[clave] = { ingresos: 0, egresos: 0, movimientos: 0 };
           }
-          mapaMetodos[metodoNorm].ingresos += Number(item.monto ?? 0);
+          mapaMetodos[clave].ingresos += Number(item.monto ?? 0);
+          mapaMetodos[clave].movimientos += 1;
         });
 
         (egresosData || []).forEach((item) => {
-          const metodoNorm = (item.metodo || "OTRO").trim().toUpperCase();
-          if (!mapaMetodos[metodoNorm]) {
-            mapaMetodos[metodoNorm] = { ingresos: 0, egresos: 0 };
+          const clave = normalizarClaveMetodo(item.metodo);
+          if (!mapaMetodos[clave]) {
+            mapaMetodos[clave] = { ingresos: 0, egresos: 0, movimientos: 0 };
           }
-          mapaMetodos[metodoNorm].egresos += Number(item.monto ?? 0);
+          mapaMetodos[clave].egresos += Number(item.monto ?? 0);
+          mapaMetodos[clave].movimientos += 1;
         });
 
-        const resumenes: MetodoResumen[] = Object.keys(mapaMetodos).map(
-          (key) => {
-            const ing = mapaMetodos[key].ingresos;
-            const egr = mapaMetodos[key].egresos;
-            return {
-              metodo: key,
-              totalIngresos: ing,
-              totalEgresos: egr,
-              balance: ing - egr,
-            };
-          },
+        // 5. Ordenar manteniendo primero QR, Efectivo, Transferencia y luego cualquier adicional
+        const clavesBase = METODOS_BASE.map((m) => m.clave);
+        const clavesExtras = Object.keys(mapaMetodos).filter(
+          (k) => !clavesBase.includes(k),
         );
+        const clavesOrdenadas = [...clavesBase, ...clavesExtras];
+
+        const resumenes: MetodoResumen[] = clavesOrdenadas.map((clave) => {
+          const datos = mapaMetodos[clave];
+          return {
+            clave,
+            etiqueta: formatearEtiquetaMetodo(clave),
+            totalIngresos: datos.ingresos,
+            totalEgresos: datos.egresos,
+            balance: datos.ingresos - datos.egresos,
+            tieneMovimientos: datos.movimientos > 0,
+          };
+        });
 
         setMetodosResumen(resumenes);
-        if (resumenes.length > 0) {
-          setMetodoSeleccionado(resumenes[0].metodo);
-        }
+        setMetodoSeleccionado((prev) =>
+          resumenes.some((r) => r.clave === prev) ? prev : "QR",
+        );
       } catch (error: any) {
         console.error("Error al cargar finanzas por método de pago:", error);
       } finally {
@@ -187,7 +234,10 @@ export function EnvioSection({
 
       const { error: dbError } = await supabase
         .from("configuracion_empresa")
-        .upsert({ empresa_id: empresaId, qr_pago_url: urlConCacheBuster });
+        .upsert(
+          { empresa_id: empresaId, qr_pago_url: urlConCacheBuster },
+          { onConflict: "empresa_id" },
+        );
 
       if (dbError) throw dbError;
 
@@ -205,8 +255,8 @@ export function EnvioSection({
   };
 
   // Función auxiliar para asignar un icono dinámico según el método de pago
-  const getMetodoIcon = (metodo: string): keyof typeof Ionicons.glyphMap => {
-    const m = metodo.toUpperCase();
+  const getMetodoIcon = (clave: string): keyof typeof Ionicons.glyphMap => {
+    const m = clave.toUpperCase();
     if (m.includes("QR")) return "qr-code-outline";
     if (m.includes("EFECTIVO") || m.includes("CASH")) return "cash-outline";
     if (m.includes("TARJETA") || m.includes("CARD")) return "card-outline";
@@ -214,15 +264,16 @@ export function EnvioSection({
       m.includes("TRANSFERENCIA") ||
       m.includes("BANCO") ||
       m.includes("BANK")
-    )
+    ) {
       return "swap-horizontal-outline";
+    }
     return "wallet-outline";
   };
 
-  const resumenActual = metodosResumen.find(
-    (m) => m.metodo === metodoSeleccionado,
-  );
-  const esMetodoQr = metodoSeleccionado.includes("QR");
+  const resumenActual =
+    metodosResumen.find((m) => m.clave === metodoSeleccionado) ??
+    metodosResumen[0];
+  const esMetodoQr = metodoSeleccionado === "QR";
 
   return (
     <View style={styles.containerPrincipal}>
@@ -263,39 +314,7 @@ export function EnvioSection({
 
         {expandidoEnvios && (
           <View style={styles.contentContainer}>
-            <View style={styles.campoContainerWrapper}>
-              <ParametroCampoNumero
-                label="Recogida en Local"
-                icon="storefront-outline"
-                value={envio.recogidaLocal ?? 0}
-                sufijo="Bs"
-                onChange={(recogidaLocal) => onChange({ recogidaLocal })}
-              />
-            </View>
-
-            <View style={styles.campoContainerWrapper}>
-              <ParametroCampoNumero
-                label="Envíos Locales / Delivery"
-                icon="bicycle-outline"
-                value={envio.envioLocalDelivery ?? 0}
-                sufijo="Bs"
-                onChange={(envioLocalDelivery) =>
-                  onChange({ envioLocalDelivery })
-                }
-              />
-            </View>
-
-            <View style={styles.campoContainerWrapper}>
-              <ParametroCampoNumero
-                label="Envíos Nacionales / Courier"
-                icon="airplane-outline"
-                value={envio.envioNacionalCourier ?? 0}
-                sufijo="Bs"
-                onChange={(envioNacionalCourier) =>
-                  onChange({ envioNacionalCourier })
-                }
-              />
-            </View>
+            ...
           </View>
         )}
       </View>
@@ -347,225 +366,246 @@ export function EnvioSection({
 
         {expandidoFinanzas && (
           <View style={styles.contentContainer}>
+            {/* Tabs siempre visibles: QR, Efectivo y Transferencia */}
+            <View style={styles.tabsContainer}>
+              {metodosResumen.map((item) => {
+                const activo = item.clave === metodoSeleccionado;
+                return (
+                  <Pressable
+                    key={item.clave}
+                    style={[
+                      styles.tabButton,
+                      {
+                        borderColor: activo ? theme.primary : theme.border,
+                        backgroundColor: activo
+                          ? theme.primary + "15"
+                          : theme.bgSecondary,
+                      },
+                    ]}
+                    onPress={() => setMetodoSeleccionado(item.clave)}
+                  >
+                    <Ionicons
+                      name={getMetodoIcon(item.clave)}
+                      size={14}
+                      color={activo ? theme.primary : theme.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.tabText,
+                        { color: activo ? theme.primary : theme.textMuted },
+                      ]}
+                    >
+                      {item.etiqueta}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
             {cargandoFinanzas ? (
               <ActivityIndicator
                 size="small"
                 color={theme.primary}
                 style={styles.loader}
               />
-            ) : metodosResumen.length === 0 ? (
-              <Text
-                style={{
-                  color: theme.textMuted,
-                  fontStyle: "italic",
-                  marginBottom: 12,
-                  marginTop: 8,
-                }}
+            ) : resumenActual && resumenActual.tieneMovimientos ? (
+              <View
+                style={[
+                  styles.cardResumen,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border,
+                  },
+                ]}
               >
-                No hay registros de ingresos o egresos por método de pago.
-              </Text>
-            ) : (
-              <>
-                <View style={styles.tabsContainer}>
-                  {metodosResumen.map((item) => {
-                    const activo = item.metodo === metodoSeleccionado;
-                    return (
-                      <Pressable
-                        key={item.metodo}
-                        style={[
-                          styles.tabButton,
-                          {
-                            borderColor: activo ? theme.primary : theme.border,
-                            backgroundColor: activo
-                              ? theme.primary + "15"
-                              : theme.bgSecondary,
-                          },
-                        ]}
-                        onPress={() => setMetodoSeleccionado(item.metodo)}
-                      >
-                        <Ionicons
-                          name={getMetodoIcon(item.metodo)}
-                          size={14}
-                          color={activo ? theme.primary : theme.textMuted}
-                        />
-                        <Text
-                          style={[
-                            styles.tabText,
-                            { color: activo ? theme.primary : theme.textMuted },
-                          ]}
-                        >
-                          {item.metodo}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                <View style={styles.filaMétrica}>
+                  <View style={styles.metricaLabelContainer}>
+                    <Ionicons name="trending-up" size={16} color="#10B981" />
+                    <Text style={{ color: theme.textMuted, fontSize: 13 }}>
+                      Ingresos Totales:
+                    </Text>
+                  </View>
+                  <Text style={[styles.valorMétrica, { color: "#10B981" }]}>
+                    + {resumenActual.totalIngresos.toFixed(2)} Bs
+                  </Text>
                 </View>
 
-                {resumenActual && (
-                  <View
-                    style={[
-                      styles.cardResumen,
-                      {
-                        backgroundColor: theme.bgSecondary,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.filaMétrica}>
-                      <View style={styles.metricaLabelContainer}>
-                        <Ionicons
-                          name="trending-up"
-                          size={16}
-                          color="#10B981"
-                        />
-                        <Text style={{ color: theme.textMuted, fontSize: 13 }}>
-                          Ingresos Totales:
-                        </Text>
-                      </View>
-                      <Text style={[styles.valorMétrica, { color: "#10B981" }]}>
-                        + {resumenActual.totalIngresos.toFixed(2)} Bs
-                      </Text>
-                    </View>
+                <View style={styles.filaMétrica}>
+                  <View style={styles.metricaLabelContainer}>
+                    <Ionicons name="trending-down" size={16} color="#EF4444" />
+                    <Text style={{ color: theme.textMuted, fontSize: 13 }}>
+                      Egresos Totales:
+                    </Text>
+                  </View>
+                  <Text style={[styles.valorMétrica, { color: "#EF4444" }]}>
+                    - {resumenActual.totalEgresos.toFixed(2)} Bs
+                  </Text>
+                </View>
 
-                    <View style={styles.filaMétrica}>
-                      <View style={styles.metricaLabelContainer}>
-                        <Ionicons
-                          name="trending-down"
-                          size={16}
-                          color="#EF4444"
-                        />
-                        <Text style={{ color: theme.textMuted, fontSize: 13 }}>
-                          Egresos Totales:
-                        </Text>
-                      </View>
-                      <Text style={[styles.valorMétrica, { color: "#EF4444" }]}>
-                        - {resumenActual.totalEgresos.toFixed(2)} Bs
-                      </Text>
-                    </View>
+                <View
+                  style={[
+                    styles.dividerMini,
+                    { backgroundColor: theme.border },
+                  ]}
+                />
 
-                    <View
-                      style={[
-                        styles.dividerMini,
-                        { backgroundColor: theme.border },
-                      ]}
+                <View style={styles.filaMétrica}>
+                  <View style={styles.metricaLabelContainer}>
+                    <Ionicons
+                      name="wallet-outline"
+                      size={16}
+                      color={theme.primary}
                     />
-
-                    <View style={styles.filaMétrica}>
-                      <View style={styles.metricaLabelContainer}>
-                        <Ionicons
-                          name="wallet-outline"
-                          size={16}
-                          color={theme.primary}
-                        />
-                        <Text
-                          style={{
-                            color: theme.textPrimary,
-                            fontWeight: "700",
-                            fontSize: 13,
-                          }}
-                        >
-                          Balance Neto:
-                        </Text>
-                      </View>
-                      <Text
-                        style={[
-                          styles.valorMétrica,
-                          {
-                            color:
-                              resumenActual.balance >= 0
-                                ? theme.primary
-                                : "#EF4444",
-                          },
-                        ]}
-                      >
-                        {resumenActual.balance.toFixed(2)} Bs
-                      </Text>
-                    </View>
+                    <Text
+                      style={{
+                        color: theme.textPrimary,
+                        fontWeight: "700",
+                        fontSize: 13,
+                      }}
+                    >
+                      Balance Neto:
+                    </Text>
                   </View>
-                )}
-
-                {esMetodoQr && (
-                  <View
+                  <Text
                     style={[
-                      styles.qrContainer,
+                      styles.valorMétrica,
                       {
-                        backgroundColor: theme.bgSecondary,
-                        borderColor: theme.border,
+                        color:
+                          resumenActual.balance >= 0
+                            ? theme.primary
+                            : "#EF4444",
                       },
                     ]}
                   >
-                    <View style={styles.subtituloRow}>
-                      <Ionicons
-                        name="qr-code-outline"
-                        size={16}
-                        color={theme.primary}
-                      />
-                      <Text
-                        style={[styles.qrTitle, { color: theme.textPrimary }]}
-                      >
-                        Código QR de Cobros
-                      </Text>
-                    </View>
+                    {resumenActual.balance.toFixed(2)} Bs
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.emptyStateCard,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="receipt-outline"
+                  size={24}
+                  color={theme.textMuted}
+                />
+                <Text
+                  style={[styles.emptyStateTitle, { color: theme.textPrimary }]}
+                >
+                  Aún no hay movimientos registrados
+                </Text>
+                <Text
+                  style={[
+                    styles.emptyStateSubtitle,
+                    { color: theme.textMuted },
+                  ]}
+                >
+                  Cuando registres ingresos o egresos mediante{" "}
+                  <Text style={{ fontWeight: "700", color: theme.textPrimary }}>
+                    {resumenActual?.etiqueta ?? "este método"}
+                  </Text>
+                  , aquí visualizarás el balance y resumen histórico.
+                </Text>
+              </View>
+            )}
 
-                    {qrUrl ? (
-                      <Image
-                        source={{ uri: qrUrl }}
-                        style={styles.qrImage}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.qrPlaceholder,
-                          {
-                            borderColor: theme.border,
-                            backgroundColor: theme.bgPrimary,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name="image-outline"
-                          size={28}
-                          color={theme.textMuted}
-                          style={{ marginBottom: 4 }}
-                        />
-                        <Text style={{ color: theme.textMuted, fontSize: 13 }}>
-                          No se ha configurado un QR
-                        </Text>
-                      </View>
-                    )}
+            {/* Apartado de configuración y subida de QR siempre visible al seleccionar QR */}
+            {esMetodoQr && (
+              <View
+                style={[
+                  styles.qrContainer,
+                  {
+                    backgroundColor: theme.bgSecondary,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                <View style={styles.subtituloRow}>
+                  <Ionicons
+                    name="qr-code-outline"
+                    size={16}
+                    color={theme.primary}
+                  />
+                  <Text style={[styles.qrTitle, { color: theme.textPrimary }]}>
+                    Código QR de Cobros
+                  </Text>
+                </View>
 
-                    <Pressable
-                      style={[
-                        styles.botonQr,
-                        { backgroundColor: theme.primary },
-                        subiendoQr && { opacity: 0.6 },
-                      ]}
-                      onPress={seleccionarYSubirQr}
-                      disabled={subiendoQr}
+                <Text style={[styles.qrHelperText, { color: theme.textMuted }]}>
+                  Este código QR se mostrará a tus clientes al generar cobros o
+                  cotizaciones.
+                </Text>
+
+                {qrUrl ? (
+                  <Image
+                    source={{ uri: qrUrl }}
+                    style={styles.qrImage}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.qrPlaceholder,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.bgPrimary,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="image-outline"
+                      size={28}
+                      color={theme.textMuted}
+                      style={{ marginBottom: 4 }}
+                    />
+                    <Text
+                      style={{
+                        color: theme.textMuted,
+                        fontSize: 12,
+                        textAlign: "center",
+                      }}
                     >
-                      <View style={styles.botonContenido}>
-                        <Ionicons
-                          name={
-                            subiendoQr
-                              ? "hourglass-outline"
-                              : "cloud-upload-outline"
-                          }
-                          size={15}
-                          color="#FFFFFF"
-                        />
-                        <Text style={styles.botonQrTexto}>
-                          {subiendoQr
-                            ? "Subiendo..."
-                            : qrUrl
-                              ? "Cambiar código QR"
-                              : "Subir código QR"}
-                        </Text>
-                      </View>
-                    </Pressable>
+                      Aún no has cargado un código QR para tu taller
+                    </Text>
                   </View>
                 )}
-              </>
+
+                <Pressable
+                  style={[
+                    styles.botonQr,
+                    { backgroundColor: theme.primary },
+                    subiendoQr && { opacity: 0.6 },
+                  ]}
+                  onPress={seleccionarYSubirQr}
+                  disabled={subiendoQr}
+                >
+                  <View style={styles.botonContenido}>
+                    <Ionicons
+                      name={
+                        subiendoQr
+                          ? "hourglass-outline"
+                          : "cloud-upload-outline"
+                      }
+                      size={15}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.botonQrTexto}>
+                      {subiendoQr
+                        ? "Subiendo..."
+                        : qrUrl
+                          ? "Cambiar código QR"
+                          : "Subir código QR"}
+                    </Text>
+                  </View>
+                </Pressable>
+              </View>
             )}
           </View>
         )}
@@ -596,8 +636,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginBottom: 8,
-    marginTop: 6,
+    marginBottom: 4,
+    marginTop: 2,
   },
   dividerMini: {
     height: StyleSheet.hairlineWidth,
@@ -610,19 +650,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 4,
   },
   tabButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
   },
   tabText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "600",
   },
   cardResumen: {
@@ -630,6 +670,25 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     gap: 6,
+  },
+  emptyStateCard: {
+    padding: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  emptyStateTitle: {
+    fontSize: 13.5,
+    fontWeight: "700",
+    marginTop: 4,
+    textAlign: "center",
+  },
+  emptyStateSubtitle: {
+    fontSize: 12,
+    textAlign: "center",
+    lineHeight: 17,
   },
   filaMétrica: {
     flexDirection: "row",
@@ -646,15 +705,21 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   qrContainer: {
-    marginTop: 12,
-    padding: 12,
+    marginTop: 6,
+    padding: 14,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: "center",
   },
   qrTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
+  },
+  qrHelperText: {
+    fontSize: 11.5,
+    textAlign: "center",
+    marginBottom: 12,
+    lineHeight: 16,
   },
   qrImage: {
     width: 160,
@@ -671,11 +736,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 12,
-    padding: 10,
+    padding: 12,
   },
   botonQr: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 6,
     alignItems: "center",
   },
@@ -686,7 +751,7 @@ const styles = StyleSheet.create({
   },
   botonQrTexto: {
     color: "#FFFFFF",
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
   },
 });

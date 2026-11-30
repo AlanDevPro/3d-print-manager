@@ -1,6 +1,7 @@
 // src/features/pedidos/hooks/usePedidoDetalle.ts
 import { useEmpresaActual } from "@/context/EmpresaContext";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mapPedidoFromDb } from "../mappers/pedidosMapper";
 import {
   fetchPedidoPorId,
@@ -11,17 +12,22 @@ import { Pedido } from "../types";
 const MS_DEBOUNCE_REALTIME = 300;
 
 export function usePedidoDetalle(id: string | undefined) {
-  const { empresaId } = useEmpresaActual();
+  const { empresaId, rol, cargando: cargandoEmpresa } = useEmpresaActual();
 
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Evita que una respuesta lenta y obsoleta pise a una más reciente
-  // (cambio de id, refrescos realtime solapados, etc.).
   const requestIdRef = useRef(0);
 
+  const puedeGestionarPedidos = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
+
   const cargar = useCallback(async () => {
+    if (cargandoEmpresa) return;
+
     const requestId = ++requestIdRef.current;
 
     if (!id) {
@@ -33,7 +39,7 @@ export function usePedidoDetalle(id: string | undefined) {
 
     try {
       setError(null);
-      const row = await fetchPedidoPorId(id);
+      const row = await fetchPedidoPorId(id, empresaId);
       if (requestId !== requestIdRef.current) return;
 
       if (!row) {
@@ -42,7 +48,6 @@ export function usePedidoDetalle(id: string | undefined) {
         return;
       }
 
-      // PedidoRow (BD) -> Pedido (UI), igual que en la lista.
       setPedido(mapPedidoFromDb(row));
     } catch (e: any) {
       if (requestId !== requestIdRef.current) return;
@@ -51,19 +56,17 @@ export function usePedidoDetalle(id: string | undefined) {
     } finally {
       if (requestId === requestIdRef.current) setCargando(false);
     }
-  }, [id]);
+  }, [id, empresaId, cargandoEmpresa]);
 
-  // Carga inicial (y al cambiar de pedido).
   useEffect(() => {
+    if (cargandoEmpresa) return;
     setPedido(null);
     setCargando(true);
     cargar();
-  }, [cargar]);
+  }, [cargar, cargandoEmpresa]);
 
-  // Refresco en tiempo real: cambios de pago, checklist, impresión, etc.
-  // se reflejan sin salir de la pantalla. Se agrupan ráfagas de eventos.
   useEffect(() => {
-    if (!empresaId || !id) return;
+    if (cargandoEmpresa || !empresaId || !id) return;
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     const refrescar = () => {
@@ -83,9 +86,8 @@ export function usePedidoDetalle(id: string | undefined) {
       if (timer) clearTimeout(timer);
       unsubscribe();
     };
-  }, [empresaId, id, cargar]);
+  }, [empresaId, cargandoEmpresa, id, cargar]);
 
-  // Misma firma que usePedidos: (id, cambios)
   const actualizarPedidoLocal = useCallback(
     (pedidoId: string, cambios: Partial<Pedido>) => {
       setPedido((prev) =>
@@ -95,5 +97,14 @@ export function usePedidoDetalle(id: string | undefined) {
     [],
   );
 
-  return { pedido, cargando, error, recargar: cargar, actualizarPedidoLocal };
+  return {
+    empresaId,
+    rol,
+    puedeGestionarPedidos,
+    pedido,
+    cargando: cargando || cargandoEmpresa,
+    error,
+    recargar: cargar,
+    actualizarPedidoLocal,
+  };
 }

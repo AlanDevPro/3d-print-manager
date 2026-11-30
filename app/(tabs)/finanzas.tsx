@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useEmpresaActual } from "@/context/EmpresaContext";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -60,7 +61,7 @@ export default function FinanzasScreen() {
     loading: cargandoSerie,
     refetch: recargarSerie,
   } = useSerieMensual();
-  const { meta, refetch: recargarMeta } = useMetaMensual();
+  const { refetch: recargarMeta } = useMetaMensual();
   const {
     pareto,
     loading: cargandoPareto,
@@ -92,7 +93,10 @@ export default function FinanzasScreen() {
 
   if (cargandoEmpresa) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: theme.bgPrimary }]}>
+      <SafeAreaView
+        style={[styles.safe, { backgroundColor: theme.bgPrimary }]}
+        edges={["top"]}
+      >
         <View style={styles.centrado}>
           <ActivityIndicator color={theme.textSecondary} />
         </View>
@@ -111,8 +115,8 @@ export default function FinanzasScreen() {
             Acceso restringido
           </Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Solo administradores y empleados de la empresa pueden ver las
-            finanzas.
+            Solo los usuarios con rol de propietario o empleado pueden ver las
+            finanzas de la empresa.
           </Text>
         </View>
       </SafeAreaView>
@@ -131,11 +135,16 @@ export default function FinanzasScreen() {
           <RefreshControl refreshing={refrescando} onRefresh={recargarTodo} />
         }
       >
-        <Text style={[styles.title, { color: theme.textPrimary }]}>
-          Finanzas
-        </Text>
+        <ScreenHeader
+          theme={theme}
+          icono="wallet-outline"
+          titulo="Finanzas"
+          etiqueta={LABEL_PERIODO[periodo]}
+          descripcion="Ingresos, egresos y rentabilidad de tu taller de impresión 3D."
+        />
 
         <KPICardsGrid serie={serie} moneda={moneda} cargando={cargandoSerie} />
+
         <MetricasClaveCard
           theme={theme}
           costoPromedioGramo={costoPromedioGramo}
@@ -171,14 +180,12 @@ export default function FinanzasScreen() {
               porMetodo={resumen.porMetodoIngresos}
               total={resumen.totalIngresos}
             />
-
             <ParetoProductosChart
               pareto={pareto}
               moneda={moneda}
               subtitulo={subtituloPareto}
               cargando={cargandoPareto}
             />
-
             <EgresosDonutChart
               categorias={categoriasEgreso}
               moneda={moneda}
@@ -209,12 +216,12 @@ export default function FinanzasScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: 16, paddingBottom: 32, gap: 16 },
+  scroll: { paddingVertical: 16, paddingBottom: 32, gap: 16 },
   centrado: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    paddingVertical: 24,
     gap: 8,
   },
   title: { fontSize: 22, fontWeight: "800" },

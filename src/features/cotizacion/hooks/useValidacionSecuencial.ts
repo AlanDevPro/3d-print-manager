@@ -2,33 +2,27 @@
 import { useMemo } from "react";
 
 import {
-    validarSecuenciaCotizacion,
-    type EntradaValidacion,
-    type ResultadoValidacionSecuencial,
+  validarSecuenciaCotizacion,
+  type EntradaValidacionSecuencia,
+  type ResultadoValidacionSecuencial,
 } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";
 
+export type EntradaValidacion = EntradaValidacionSecuencia;
+
 export function useValidacionSecuencial(
-  entrada: EntradaValidacion,
+  entrada: EntradaValidacionSecuencia,
 ): ResultadoValidacionSecuencial {
-  const {
-    form,
-    piezas,
-    materiales,
-    impresoras,
-    reglasMargen,
-    esPersonalizado,
-  } = entrada;
+  const { form, piezas, impresoras, reglasMargen, esPersonalizado } = entrada;
 
   return useMemo(
     () =>
       validarSecuenciaCotizacion({
         form,
         piezas,
-        materiales,
         impresoras,
         reglasMargen,
         esPersonalizado,
       }),
-    [form, piezas, materiales, impresoras, reglasMargen, esPersonalizado],
+    [form, piezas, impresoras, reglasMargen, esPersonalizado],
   );
 }

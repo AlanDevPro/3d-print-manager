@@ -3,14 +3,17 @@ import {
   buildVoucherPublicUrl,
   guardarVoucherPublico,
 } from "@/features/cotizacion/services/voucherPublicoService";
-import type { ResultadoCotizacion } from "@/features/cotizacion/types";
+import type {
+  ResultadoCotizacion,
+  VoucherCotizacionWeb as VoucherCotizacionWebCotizacion,
+  VoucherData,
+} from "@/features/cotizacion/types";
 import { mapResultadoToVoucher } from "@/features/cotizacion/utils/mapResultadoToVoucher";
 import {
   esErrorTelefonoDuplicado,
   extraerId,
 } from "@/features/cotizacion/utils/resumenHelpers";
 import { parametrosService } from "@/features/parametros/services/parametrosService";
-import type { VoucherCotizacionWeb } from "@/features/parametros/types";
 import { uriToBase64DataUri } from "@/utils/imageToBase64";
 import { abrirWhatsappConEnlace } from "@/utils/whatsapp";
 import { useState } from "react";
@@ -34,6 +37,23 @@ interface UseEnviarVoucherClienteParams {
     cliente_id?: string;
     imagenUri?: string | null;
   }) => Promise<any>;
+}
+
+function normalizarCotizacionWeb(
+  raw: unknown,
+): VoucherCotizacionWebCotizacion | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  return {
+    url: typeof obj.url === "string" ? obj.url : undefined,
+    codigo: typeof obj.codigo === "string" ? obj.codigo : undefined,
+    qrData:
+      typeof obj.qrData === "string"
+        ? obj.qrData
+        : typeof obj.qr_data === "string"
+          ? obj.qr_data
+          : undefined,
+  };
 }
 
 export function useEnviarVoucherCliente({
@@ -149,12 +169,13 @@ export function useEnviarVoucherCliente({
 
       // 3.1 Personalización de la cotización web (subtítulo, validez, leyenda, redes)
       const empresaIdEfectivo = empresaId ?? (empresa as any)?.id ?? null;
-      let cotizacionWeb: VoucherCotizacionWeb | undefined;
+      let cotizacionWeb: VoucherCotizacionWebCotizacion | undefined;
 
       if (empresaIdEfectivo) {
         try {
-          cotizacionWeb =
+          const webData =
             await parametrosService.getCotizacionWebVoucher(empresaIdEfectivo);
+          cotizacionWeb = normalizarCotizacionWeb(webData);
         } catch (errWeb) {
           console.warn(
             "⚠️ No se pudo cargar la personalización de la cotización web:",
@@ -163,7 +184,7 @@ export function useEnviarVoucherCliente({
         }
       }
 
-      const voucherData = {
+      const voucherData: VoucherData = {
         ...voucherBase,
         ...(cotizacionWeb ? { cotizacionWeb } : {}),
       };

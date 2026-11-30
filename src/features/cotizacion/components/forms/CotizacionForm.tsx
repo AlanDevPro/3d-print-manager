@@ -218,12 +218,12 @@ export function CotizacionForm({
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 8 },
+  container: { paddingVertical: 16, paddingBottom: 8 },
   centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    paddingVertical: 24,
   },
   headerRealtime: {
     flexDirection: "row",

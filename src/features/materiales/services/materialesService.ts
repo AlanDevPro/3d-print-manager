@@ -1,3 +1,5 @@
+// src/features/materiales/services/materialesService.ts
+import { resolverEmpresaActualUsuario } from "@/features/empresa/services/empresaService";
 import { supabase } from "../../../../supabase/client";
 import type {
   ConfiguracionEmpresa,
@@ -8,10 +10,6 @@ import type {
   Material,
   ReglaMargenGanancia,
 } from "../types";
-
-/* ============================================================================
-   CONFIGURACIÓN POR DEFECTO
-   ============================================================================ */
 
 const DEFAULT_CONFIGURACION = (empresaId: string): ConfiguracionEmpresa => ({
   empresa_id: empresaId,
@@ -29,60 +27,38 @@ const DEFAULT_CONFIGURACION = (empresaId: string): ConfiguracionEmpresa => ({
   tiempo_dedicacion_minutos: 15,
 });
 
-/* ============================================================================
-   EMPRESA HELPER
-   ============================================================================ */
-
 /**
- * Obtiene el ID de la empresa asociada al usuario autenticado,
- * priorizando la membresía activa (multitenant) y usando el creador como respaldo.
+ * Obtiene el ID de la empresa actual asociada al usuario autenticado
+ * (`propietario` o `empleado` activo en `empresa_miembros`).
  */
 export async function getEmpresaIdByUserId(userId: string): Promise<string> {
   if (!userId) {
     throw new Error("Se requiere un userId válido para consultar la empresa.");
   }
 
-  // 1. Intentar resolver primero como miembro activo (soporte multiempresa/roles)
-  const { data: miembro, error: errorMiembro } = await supabase
-    .from("empresa_miembros")
-    .select("empresa_id")
-    .eq("user_id", userId)
-    .eq("estado", "activo")
-    .maybeSingle();
+  const activa = await resolverEmpresaActualUsuario(userId);
+  console.log("[materialesService] 🔍 Empresa resuelta para userId:", {
+    userId,
+    empresaId: activa?.empresaId ?? null,
+    rol: activa?.rol ?? null,
+  });
 
-  if (miembro?.empresa_id) {
-    return miembro.empresa_id;
-  }
-
-  // 2. Fallback: empresa creada directamente por el usuario (si no está en empresa_miembros)
-  const { data, error } = await supabase
-    .from("empresas")
-    .select("id")
-    .eq("creado_por", userId)
-    .maybeSingle();
-
-  if (error || !data) {
-    console.error(
-      "[getEmpresaIdByUserId] Error obteniendo empresa:",
-      error?.message ?? errorMiembro?.message,
+  if (!activa?.empresaId) {
+    throw new Error(
+      "No se encontró una empresa activa asociada a este usuario.",
     );
-    throw new Error("No se encontró una empresa asociada a este usuario.");
   }
 
-  return data.id;
+  return activa.empresaId;
 }
 
-/* ============================================================================
-   FILAMENTOS / MATERIALES
-   ============================================================================ */
-
-/**
- * Obtiene los filamentos (materiales) activos de la empresa.
- */
 export async function getMaterialesActivos(
   empresaId: string,
 ): Promise<Material[]> {
-  if (!empresaId) return [];
+  if (!empresaId) {
+    console.warn("[materialesService] ⚠️ getMaterialesActivos sin empresaId.");
+    return [];
+  }
 
   try {
     const { data, error } = await supabase
@@ -93,20 +69,29 @@ export async function getMaterialesActivos(
       .order("material", { ascending: true });
 
     if (error) {
-      console.error("[getMaterialesActivos] Error Supabase:", error.message);
+      console.error("[getMaterialesActivos] ❌ Error Supabase:", {
+        empresaId,
+        message: error.message,
+        code: error.code,
+      });
       throw new Error(`Error al obtener filamentos: ${error.message}`);
     }
 
+    console.log("[getMaterialesActivos] 📦 Filamentos activos obtenidos:", {
+      empresaId,
+      total: data?.length ?? 0,
+    });
+
     return data ?? [];
   } catch (err: any) {
-    console.error("[getMaterialesActivos] Excepción:", err);
+    console.error("[getMaterialesActivos] 💥 Excepción:", {
+      empresaId,
+      error: err?.message ?? err,
+    });
     throw err;
   }
 }
 
-/**
- * Obtiene todos los filamentos de la empresa (activos e inactivos).
- */
 export async function getTodosLosFilamentos(
   empresaId: string,
 ): Promise<Filamento[]> {
@@ -133,9 +118,6 @@ export async function getTodosLosFilamentos(
   }
 }
 
-/**
- * Crea un nuevo registro de filamento asociado a la empresa.
- */
 export async function crearFilamento(
   empresaId: string,
   input: FilamentoInput,
@@ -160,13 +142,6 @@ export async function crearFilamento(
   return data;
 }
 
-/* ============================================================================
-   IMPRESORAS
-   ============================================================================ */
-
-/**
- * Obtiene las impresoras activas de la empresa.
- */
 export async function getImpresorasActivas(
   empresaId: string,
 ): Promise<Impresora[]> {
@@ -192,9 +167,6 @@ export async function getImpresorasActivas(
   }
 }
 
-/**
- * Obtiene todas las impresoras de la empresa.
- */
 export async function getTodasLasImpresoras(
   empresaId: string,
 ): Promise<Impresora[]> {
@@ -221,9 +193,6 @@ export async function getTodasLasImpresoras(
   }
 }
 
-/**
- * Crea una nueva impresora para la empresa.
- */
 export async function crearImpresora(
   empresaId: string,
   input: ImpresoraInput,
@@ -248,13 +217,6 @@ export async function crearImpresora(
   return data;
 }
 
-/* ============================================================================
-   CONFIGURACIÓN Y REGLAS DE NEGOCIO
-   ============================================================================ */
-
-/**
- * Obtiene la configuración de costos globales de la empresa mediante empresa_id.
- */
 export async function getConfiguracionEmpresa(
   empresaId: string,
 ): Promise<ConfiguracionEmpresa> {
@@ -285,9 +247,6 @@ export async function getConfiguracionEmpresa(
   }
 }
 
-/**
- * Obtiene las reglas de margen de ganancia asociadas a la empresa.
- */
 export async function getReglasMargenGanancia(
   empresaId: string,
 ): Promise<ReglaMargenGanancia[]> {

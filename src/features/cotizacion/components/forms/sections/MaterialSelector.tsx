@@ -1,6 +1,6 @@
 // src/features/cotizacion/components/forms/sections/MaterialSelector.tsx
 //
-// 🆕 Ahora vive DENTRO de PiezaCamposForm (uno por pieza), en vez de ser un
+// 🆕 Vive DENTRO de PiezaCamposForm (uno por pieza), en vez de ser un
 // paso global del formulario. Recibe el catálogo completo `materiales` y el
 // peso de ESA pieza (`pesoPiezaGramos`); filtra el stock disponible con
 // `obtenerMaterialesDisponiblesParaPeso`.
@@ -13,6 +13,7 @@ import { EmptyStateCard } from "@/components/ui/EmptyStateCard";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import type { MaterialItem } from "@/features/cotizacion/types/formTypes";
 import {
+  MARGEN_STOCK_GRAMOS,
   obtenerMaterialesDisponiblesParaPeso,
   obtenerStockGramos,
 } from "@/features/cotizacion/utils/validarSecuenciaCotizacion";
@@ -101,7 +102,28 @@ export function MaterialSelector({
     );
   }
 
-  const pesoMinimoConMargen = pesoPiezaGramos > 0 ? pesoPiezaGramos + 50 : 0;
+  const pesoMinimoConMargen =
+    pesoPiezaGramos > 0 ? pesoPiezaGramos + MARGEN_STOCK_GRAMOS : 0;
+
+  if (materiales.length === 0) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.labelGroup}>
+          <Ionicons name="cube-outline" size={16} color={theme.danger} />
+          <Text style={[styles.label, { color: theme.danger }]}>
+            Material / Filamento
+          </Text>
+        </View>
+        <EmptyStateCard
+          icon="cube-outline"
+          title="Sin filamentos activos en la empresa"
+          description="No se encontraron filamentos activos para la empresa actual. Verifica la empresa seleccionada o el inventario."
+          actionIcon="warning-outline"
+          actionText="Revisa el inventario de materiales"
+        />
+      </View>
+    );
+  }
 
   if (materialesDisponibles.length === 0) {
     return (
@@ -115,7 +137,7 @@ export function MaterialSelector({
         <EmptyStateCard
           icon="alert-circle-outline"
           title="Sin filamentos con stock suficiente"
-          description={`Esta pieza requiere ${pesoPiezaGramos}g (+50g de margen = ${pesoMinimoConMargen}g). No hay bobinas con esa cantidad disponible.`}
+          description={`Esta pieza requiere ${pesoPiezaGramos}g (+${MARGEN_STOCK_GRAMOS}g de margen = ${pesoMinimoConMargen}g). No hay bobinas con esa cantidad disponible.`}
           actionIcon="warning-outline"
           actionText="Revisa el inventario de materiales"
         />
@@ -139,7 +161,8 @@ export function MaterialSelector({
       <View style={styles.hintRow}>
         <Ionicons name="scale-outline" size={13} color={theme.textSecondary} />
         <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-          Requerido: {pesoPiezaGramos}g + 50g de margen = {pesoMinimoConMargen}g
+          Requerido: {pesoPiezaGramos}g + {MARGEN_STOCK_GRAMOS}g de margen ={" "}
+          {pesoMinimoConMargen}g
         </Text>
       </View>
 

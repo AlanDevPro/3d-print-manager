@@ -14,6 +14,7 @@ import {
   Animated,
   FlatList,
   LayoutAnimation,
+  PanResponder,
   Platform,
   Pressable,
   RefreshControl,
@@ -22,7 +23,7 @@ import {
   UIManager,
   View,
 } from "react-native";
-import { Swipeable } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Habilita LayoutAnimation en Android (arquitectura antigua)
 if (
@@ -36,6 +37,7 @@ if (
 const ELIMINAR_AL_ABRIR = false;
 
 const ACTION_WIDTH = 72;
+const SWIPE_THRESHOLD = ACTION_WIDTH * 0.85;
 
 const COLOR_OK = "#16A34A";
 const COLOR_ERROR = "#DC2626";
@@ -93,16 +95,12 @@ const animarSalida = () =>
     },
   });
 
-/** Solo el ícono de basurero: acompaña al borde de la tarjeta mientras se desliza */
-function IconoEliminar({
-  dragX,
-}: {
-  dragX: Animated.AnimatedInterpolation<number>;
-}) {
+/** Ícono de basurero que acompaña el deslizamiento hacia la derecha */
+function IconoEliminar({ dragX }: { dragX: Animated.Value }) {
   const translateX = dragX.interpolate({
     inputRange: [0, ACTION_WIDTH],
     outputRange: [-ACTION_WIDTH, 0],
-    extrapolateLeft: "clamp", // más allá de ACTION_WIDTH sigue a la tarjeta
+    extrapolateLeft: "clamp",
   });
   const opacity = dragX.interpolate({
     inputRange: [0, ACTION_WIDTH * 0.4, ACTION_WIDTH],
@@ -117,6 +115,7 @@ function IconoEliminar({
 
   return (
     <Animated.View
+      pointerEvents="none"
       style={[
         styles.iconoEliminar,
         { opacity, transform: [{ translateX }, { scale }] },
@@ -137,93 +136,130 @@ type ItemProps = {
 function NotificacionItem({ item, theme, onPress, onDelete }: ItemProps) {
   const cfg = TIPO_CONFIG[item.tipo] ?? DEFAULT_CONFIG;
   const eliminando = useRef(false);
+  const dragX = useRef(new Animated.Value(0)).current;
 
-  const handleLeftOpen = () => {
-    if (eliminando.current) return; // evita doble disparo
-    eliminando.current = true;
-    onDelete(item.id);
-  };
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_evt, gestureState) =>
+        !eliminando.current &&
+        gestureState.dx > 8 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5,
+      onPanResponderMove: (_evt, gestureState) => {
+        if (gestureState.dx > 0) {
+          dragX.setValue(Math.min(gestureState.dx, ACTION_WIDTH * 1.2));
+        }
+      },
+      onPanResponderRelease: (_evt, gestureState) => {
+        if (gestureState.dx >= SWIPE_THRESHOLD && !eliminando.current) {
+          eliminando.current = true;
+          Animated.timing(dragX, {
+            toValue: ACTION_WIDTH,
+            duration: 140,
+            useNativeDriver: true,
+          }).start(() => {
+            onDelete(item.id);
+          });
+        } else {
+          Animated.spring(dragX, {
+            toValue: 0,
+            useNativeDriver: true,
+            friction: 6,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(dragX, {
+          toValue: 0,
+          useNativeDriver: true,
+          friction: 6,
+        }).start();
+      },
+    }),
+  ).current;
 
   return (
-    <Swipeable
-      overshootLeft={false}
-      friction={1.5}
-      leftThreshold={ACTION_WIDTH * 0.6}
-      renderLeftActions={(_progress, dragX) => <IconoEliminar dragX={dragX} />}
-      // Se dispara solo cuando se abre el panel izquierdo (deslizar a la derecha)
-      onSwipeableLeftOpen={handleLeftOpen}
-    >
-      <Pressable
-        onPress={() => onPress(item)}
-        style={({ pressed }) => [
-          styles.card,
-          {
-            backgroundColor: item.leida
-              ? theme.bgSecondary
-              : theme.primary + "08",
-            borderColor: item.leida ? theme.border : cfg.color + "40",
-            opacity: pressed ? 0.85 : 1,
-          },
-        ]}
+    <View style={styles.swipeRow}>
+      <IconoEliminar dragX={dragX} />
+
+      <Animated.View
+        style={{ transform: [{ translateX: dragX }] }}
+        {...panResponder.panHandlers}
       >
-        {!item.leida && (
-          <View
-            style={[styles.leftIndicator, { backgroundColor: cfg.color }]}
-          />
-        )}
-
-        <View style={styles.cardContentWrapper}>
-          <View
-            style={[
-              styles.iconContainer,
-              { backgroundColor: cfg.color + (item.leida ? "12" : "22") },
-            ]}
-          >
-            <Ionicons
-              name={cfg.icono}
-              size={20}
-              color={item.leida ? theme.textMuted : cfg.color}
+        <Pressable
+          onPress={() => onPress(item)}
+          style={({ pressed }) => [
+            styles.card,
+            {
+              backgroundColor: item.leida
+                ? theme.bgSecondary
+                : theme.primary + "08",
+              borderColor: item.leida ? theme.border : cfg.color + "40",
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          {!item.leida && (
+            <View
+              style={[styles.leftIndicator, { backgroundColor: cfg.color }]}
             />
-          </View>
+          )}
 
-          <View style={styles.textContent}>
-            <View style={styles.cardHeader}>
-              <Text
-                style={[
-                  styles.cardTitle,
-                  {
-                    color: theme.textPrimary,
-                    fontWeight: item.leida ? "600" : "700",
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {item.titulo}
-              </Text>
-              <Text style={[styles.dateText, { color: theme.textMuted }]}>
-                {tiempoRelativo(item.createdAt)}
-              </Text>
+          <View style={styles.cardContentWrapper}>
+            <View
+              style={[
+                styles.iconContainer,
+                { backgroundColor: cfg.color + (item.leida ? "12" : "22") },
+              ]}
+            >
+              <Ionicons
+                name={cfg.icono}
+                size={20}
+                color={item.leida ? theme.textMuted : cfg.color}
+              />
             </View>
 
-            <Text
-              style={[
-                styles.cardBody,
-                { color: item.leida ? theme.textSecondary : theme.textPrimary },
-              ]}
-              numberOfLines={2}
-            >
-              {item.cuerpo}
-            </Text>
+            <View style={styles.textContent}>
+              <View style={styles.cardHeader}>
+                <Text
+                  style={[
+                    styles.cardTitle,
+                    {
+                      color: theme.textPrimary,
+                      fontWeight: item.leida ? "600" : "700",
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.titulo}
+                </Text>
+                <Text style={[styles.dateText, { color: theme.textMuted }]}>
+                  {tiempoRelativo(item.createdAt)}
+                </Text>
+              </View>
+
+              <Text
+                style={[
+                  styles.cardBody,
+                  {
+                    color: item.leida ? theme.textSecondary : theme.textPrimary,
+                  },
+                ]}
+                numberOfLines={2}
+              >
+                {item.cuerpo}
+              </Text>
+            </View>
           </View>
-        </View>
-      </Pressable>
-    </Swipeable>
+        </Pressable>
+      </Animated.View>
+    </View>
   );
 }
 
 export default function NotificacionesScreen() {
   const router = useRouter();
   const { theme } = useContext(ThemeContext);
+  const insets = useSafeAreaInsets();
   const [refrescando, setRefrescando] = useState(false);
 
   const {
@@ -237,7 +273,17 @@ export default function NotificacionesScreen() {
     recargar,
   } = useNotificaciones();
 
-  const subtitle = noLeidas > 0 ? `${noLeidas} sin leer · hoy` : "Todas al día";
+  const subtitle =
+    noLeidas > 0 ? "Avisos recientes y pendientes" : "Todas al día";
+  const etiquetaSinLeer = noLeidas > 0 ? `${noLeidas} sin leer` : undefined;
+
+  const handleVolverDashboard = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)" as any);
+    }
+  };
 
   const handlePressItem = (item: Notificacion) => {
     if (ELIMINAR_AL_ABRIR) {
@@ -282,50 +328,84 @@ export default function NotificacionesScreen() {
     setRefrescando(false);
   };
 
+  const topSpacing = Math.max(insets.top, 12) + 8;
+
+  const listHeader =
+    notificaciones.length > 0 ? (
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+          Hoy · {fechaHoyLarga()}
+        </Text>
+        <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
+          Desliza a la derecha para eliminar
+        </Text>
+      </View>
+    ) : undefined;
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.bgPrimary }]}>
-      <ScreenHeader
-        titulo="Notificaciones"
-        subtitulo={subtitle}
-        safeArea={true}
-        rightAction={
-          notificaciones.length > 0 ? (
-            <View style={styles.headerActions}>
-              {noLeidas > 0 && (
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.bgPrimary,
+          paddingTop: topSpacing,
+        },
+      ]}
+    >
+      <View style={styles.headerWrapper}>
+        <ScreenHeader
+          theme={theme}
+          icono="notifications-outline"
+          titulo="Notificaciones"
+          subtitulo={subtitle}
+          etiqueta={etiquetaSinLeer}
+          onBack={handleVolverDashboard}
+          acciones={
+            notificaciones.length > 0 ? (
+              <View style={styles.headerActions}>
+                {noLeidas > 0 && (
+                  <Pressable
+                    onPress={marcarTodo}
+                    style={[
+                      styles.headerActionBtn,
+                      { backgroundColor: theme.primary + "15" },
+                    ]}
+                    hitSlop={8}
+                  >
+                    <Ionicons
+                      name="checkmark-done-outline"
+                      size={16}
+                      color={theme.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.headerActionText,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      Leer todas
+                    </Text>
+                  </Pressable>
+                )}
                 <Pressable
-                  onPress={marcarTodo}
+                  onPress={confirmarLimpiar}
                   style={[
                     styles.headerActionBtn,
-                    { backgroundColor: theme.primary + "15" },
+                    { backgroundColor: COLOR_ERROR + "15" },
                   ]}
                   hitSlop={8}
                 >
                   <Ionicons
-                    name="checkmark-done-outline"
+                    name="trash-outline"
                     size={16}
-                    color={theme.primary}
+                    color={COLOR_ERROR}
                   />
-                  <Text
-                    style={[styles.headerActionText, { color: theme.primary }]}
-                  >
-                    Leer todas
-                  </Text>
                 </Pressable>
-              )}
-              <Pressable
-                onPress={confirmarLimpiar}
-                style={[
-                  styles.headerActionBtn,
-                  { backgroundColor: COLOR_ERROR + "15" },
-                ]}
-                hitSlop={8}
-              >
-                <Ionicons name="trash-outline" size={16} color={COLOR_ERROR} />
-              </Pressable>
-            </View>
-          ) : null
-        }
-      />
+              </View>
+            ) : undefined
+          }
+        />
+      </View>
 
       {cargando ? (
         <View style={styles.center}>
@@ -351,20 +431,7 @@ export default function NotificacionesScreen() {
               colors={[theme.primary]}
             />
           }
-          ListHeaderComponent={
-            notificaciones.length > 0 ? (
-              <View style={styles.sectionHeader}>
-                <Text
-                  style={[styles.sectionTitle, { color: theme.textPrimary }]}
-                >
-                  Hoy · {fechaHoyLarga()}
-                </Text>
-                <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
-                  Desliza a la derecha para eliminar
-                </Text>
-              </View>
-            ) : null
-          }
+          ListHeaderComponent={listHeader}
           ListEmptyComponent={
             <View style={styles.center}>
               <View
@@ -403,17 +470,30 @@ export default function NotificacionesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 16 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerActionBtn: {
+  container: {
+    flex: 1,
+    paddingHorizontal: 4,
+  },
+  headerWrapper: {
+    paddingBottom: 12,
+  },
+  headerActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 10,
+  },
+  headerActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 8,
   },
-  headerActionText: { fontSize: 12, fontWeight: "600" },
+  headerActionText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
   center: {
     flex: 1,
     justifyContent: "center",
@@ -421,7 +501,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     gap: 12,
   },
-  loadingText: { fontSize: 13, marginTop: 8 },
+  loadingText: {
+    fontSize: 13,
+    marginTop: 8,
+  },
   emptyIconContainer: {
     width: 80,
     height: 80,
@@ -430,12 +513,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 4,
   },
-  emptyTitle: { fontSize: 18, fontWeight: "700" },
-  emptyText: { fontSize: 13, textAlign: "center", lineHeight: 18 },
-  listContainer: { gap: 12, paddingBottom: 24, paddingTop: 4 },
-  sectionHeader: { marginBottom: 4, gap: 2 },
-  sectionTitle: { fontSize: 15, fontWeight: "700" },
-  sectionHint: { fontSize: 11 },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  emptyText: {
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  listContainer: {
+    gap: 12,
+    paddingBottom: 24,
+    paddingTop: 4,
+  },
+  sectionHeader: {
+    marginBottom: 4,
+    gap: 2,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  sectionHint: {
+    fontSize: 11,
+  },
+  swipeRow: {
+    position: "relative",
+    justifyContent: "center",
+  },
   card: {
     borderRadius: 14,
     borderWidth: 1,
@@ -463,16 +569,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 2,
   },
-  textContent: { flex: 1, gap: 4 },
+  textContent: {
+    flex: 1,
+    gap: 4,
+  },
   cardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  cardTitle: { fontSize: 14, flex: 1, marginRight: 8 },
-  cardBody: { fontSize: 13, lineHeight: 18 },
-  dateText: { fontSize: 11, fontWeight: "500" },
+  cardTitle: {
+    fontSize: 14,
+    flex: 1,
+    marginRight: 8,
+  },
+  cardBody: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  dateText: {
+    fontSize: 11,
+    fontWeight: "500",
+  },
   iconoEliminar: {
+    position: "absolute",
+    left: 0,
     width: ACTION_WIDTH,
     justifyContent: "center",
     alignItems: "center",

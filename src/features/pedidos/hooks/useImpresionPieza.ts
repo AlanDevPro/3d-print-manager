@@ -1,10 +1,12 @@
 // src/features/pedidos/hooks/useImpresionPieza.ts
-import { useCallback, useEffect, useState } from "react";
+import { useEmpresaActual } from "@/context/EmpresaContext";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
 import {
-    fallarImpresionPieza,
-    fetchOcupanteImpresora,
-    iniciarImpresionPieza,
+  fallarImpresionPieza,
+  fetchOcupanteImpresora,
+  iniciarImpresionPieza,
 } from "../services/pedidosService";
 import { Pedido, PiezaImpresion } from "../types";
 import { formatCodigoPedido } from "../utils/formato";
@@ -30,6 +32,7 @@ export interface InfoOcupante {
 }
 
 interface UseImpresionPiezaResult {
+  puedeGestionarImpresion: boolean;
   progreso: number;
   gramosActuales: number;
   horasActuales: number;
@@ -41,23 +44,24 @@ interface UseImpresionPiezaResult {
   marcarFallida: () => Promise<void>;
 }
 
-/**
- * Lógica de impresión de UNA pieza de un pedido.
- * @param activo  true cuando la card está desplegada: solo entonces se
- *                consulta (polling) quién ocupa la impresora.
- */
 export function useImpresionPieza(
   pedido: Pedido,
   pieza: PiezaImpresion,
   onCambio: () => Promise<void>,
   activo: boolean = true,
 ): UseImpresionPiezaResult {
+  const { empresaId, rol } = useEmpresaActual();
   const [progreso, setProgreso] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [ocupante, setOcupante] = useState<InfoOcupante | null>(null);
   const [overrideImprimiendo, setOverrideImprimiendo] = useState<
     boolean | null
   >(null);
+
+  const puedeGestionarImpresion = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
 
   const lista = pieza.estado === "lista";
   const inicio = pieza.iniciadoAt;
@@ -71,12 +75,10 @@ export function useImpresionPieza(
   const impresoraOcupadaPorOtro =
     !lista && !imprimiendo && pieza.impresoraEstado === "imprimiendo";
 
-  // Cuando llegan datos nuevos del servidor, se descarta el override optimista
   useEffect(() => {
     setOverrideImprimiendo(null);
   }, [inicio, pieza.estado]);
 
-  // ── Quién ocupa la impresora (solo con la card abierta) ──
   useEffect(() => {
     let isMounted = true;
 
@@ -146,9 +148,6 @@ export function useImpresionPieza(
     };
   }, [activo, impresoraOcupadaPorOtro, impresoraId, pieza.impresoraNombre]);
 
-  // ── Progreso visual de ESTA pieza ──
-  // La finalización real la hace pg_cron (verificar_impresiones_vencidas) y
-  // el cambio llega por Realtime; aquí solo se calcula el % de la barra.
   useEffect(() => {
     if (!imprimiendo || !inicio || horasPlanificadas <= 0) {
       setProgreso(0);
@@ -170,6 +169,13 @@ export function useImpresionPieza(
 
   const iniciar = useCallback(async () => {
     if (cargando) return;
+    if (!puedeGestionarImpresion) {
+      Alert.alert(
+        "Acceso restringido",
+        "Solo propietarios y empleados activos de la empresa pueden iniciar impresiones.",
+      );
+      return;
+    }
     try {
       setCargando(true);
       await iniciarImpresionPieza(pedido.id, pieza.itemId);
@@ -184,10 +190,24 @@ export function useImpresionPieza(
     } finally {
       setCargando(false);
     }
-  }, [pedido.id, pieza.itemId, pieza.nombre, onCambio, cargando]);
+  }, [
+    pedido.id,
+    pieza.itemId,
+    pieza.nombre,
+    onCambio,
+    cargando,
+    puedeGestionarImpresion,
+  ]);
 
   const marcarFallida = useCallback(async () => {
     if (cargando || !imprimiendo) return;
+    if (!puedeGestionarImpresion) {
+      Alert.alert(
+        "Acceso restringido",
+        "Solo propietarios y empleados activos de la empresa pueden registrar fallos de impresión.",
+      );
+      return;
+    }
 
     const gramosReales = redondear(gramosPlanificados * progreso, 2);
     const horasReales = redondear(horasPlanificadas * progreso, 2);
@@ -237,11 +257,13 @@ export function useImpresionPieza(
     onCambio,
     cargando,
     imprimiendo,
+    puedeGestionarImpresion,
   ]);
 
   const progresoEfectivo = lista ? 1 : imprimiendo ? progreso : 0;
 
   return {
+    puedeGestionarImpresion,
     progreso: progresoEfectivo,
     gramosActuales: redondear(gramosPlanificados * progresoEfectivo, 1),
     horasActuales: redondear(horasPlanificadas * progresoEfectivo, 2),

@@ -12,6 +12,17 @@ import type {
   PiezaStock,
 } from "../types";
 
+const ROLES_GESTION_INVENTARIO = ["propietario", "empleado"] as const;
+type RolGestionInventario = (typeof ROLES_GESTION_INVENTARIO)[number];
+
+function esRolGestionInventario(
+  rol: string | undefined,
+): rol is RolGestionInventario {
+  return Boolean(
+    rol && ROLES_GESTION_INVENTARIO.includes(rol as RolGestionInventario),
+  );
+}
+
 export function useInventario() {
   const [contexto, setContexto] = useState<ContextoUsuario | null>(null);
   const [filamentos, setFilamentos] = useState<Filamento[]>([]);
@@ -29,7 +40,6 @@ export function useInventario() {
       const ctx = await inventarioService.obtenerContextoUsuario();
       setContexto(ctx);
 
-      // Ejecución en paralelo con manejo de diagnóstico detallado
       const [fils, imps, pzs, cats] = await Promise.all([
         inventarioService.obtenerFilamentos(ctx.empresaId),
         inventarioService.obtenerImpresoras(ctx.empresaId),
@@ -42,7 +52,6 @@ export function useInventario() {
       setPiezas(pzs);
       setCategorias(cats);
     } catch (e) {
-      // 🔍 REGISTRO DETALLADO EN CONSOLA PARA DEPURAR SUPABASE
       console.error("❌ ERROR DETALLADO AL CARGAR INVENTARIO EN SUPABASE:", {
         mensaje: e instanceof Error ? e.message : e,
         stack: e instanceof Error ? e.stack : undefined,
@@ -53,7 +62,7 @@ export function useInventario() {
         e instanceof Error
           ? `Error de Inventario: ${e.message}`
           : "No se pudo cargar el inventario debido a un error desconocido.";
-      
+
       setError(mensajeError);
     } finally {
       setCargando(false);
@@ -64,7 +73,10 @@ export function useInventario() {
     cargarTodo();
   }, [cargarTodo]);
 
-  const esAdmin = useMemo(() => contexto?.rol === "admin", [contexto]);
+  const puedeGestionarInventario = useMemo(
+    () => Boolean(contexto?.empresaId && esRolGestionInventario(contexto.rol)),
+    [contexto],
+  );
 
   const filamentosBajoStock = useMemo(
     () => filamentos.filter((f) => f.stockGramos <= f.umbralBajoStock),
@@ -76,50 +88,74 @@ export function useInventario() {
     [piezas],
   );
 
-  const agregarFilamento = useCallback(
-    async (nuevo: NuevoFilamento) => {
-      if (!contexto || contexto.rol !== "admin") {
-        throw new Error("Solo los administradores pueden registrar filamentos");
+  const obtenerContextoAutorizado = useCallback(
+    (accion: string): ContextoUsuario => {
+      if (!contexto || !contexto.empresaId) {
+        throw new Error(`No hay una empresa activa para ${accion}`);
       }
-      const creado = await inventarioService.crearFilamento(
-        nuevo,
-        contexto.empresaId,
-      );
-      setFilamentos((prev) => [creado, ...prev]);
+      if (!esRolGestionInventario(contexto.rol)) {
+        throw new Error(
+          `Solo propietarios y empleados activos de la empresa pueden ${accion}`,
+        );
+      }
+      return contexto;
     },
     [contexto],
   );
+
+  /* ───────────────────────── Filamentos ───────────────────────── */
+
+  const agregarFilamento = useCallback(
+    async (nuevo: NuevoFilamento) => {
+      const ctx = obtenerContextoAutorizado("registrar filamentos");
+      const creado = await inventarioService.crearFilamento(
+        nuevo,
+        ctx.empresaId,
+      );
+      setFilamentos((prev) => [creado, ...prev]);
+      return creado;
+    },
+    [obtenerContextoAutorizado],
+  );
+
+  /* ───────────────────────── Impresoras ───────────────────────── */
 
   const agregarImpresora = useCallback(
     async (nueva: NuevaImpresora) => {
-      if (!contexto || contexto.rol !== "admin") {
-        throw new Error("Solo los administradores pueden registrar impresoras");
-      }
+      const ctx = obtenerContextoAutorizado("registrar impresoras");
       const creada = await inventarioService.crearImpresora(
         nueva,
-        contexto.empresaId,
+        ctx.empresaId,
       );
       setImpresoras((prev) => [creada, ...prev]);
+      return creada;
     },
-    [contexto],
+    [obtenerContextoAutorizado],
   );
+
+  /* ───────────────────────── Piezas en stock ───────────────────────── */
 
   const agregarPieza = useCallback(
     async (nueva: NuevaPiezaStock) => {
-      if (!contexto) {
-        throw new Error("No hay una empresa activa para registrar la pieza");
-      }
-      const creada = await inventarioService.crearPiezaStock(nueva, contexto);
+      const ctx = obtenerContextoAutorizado("registrar piezas en stock");
+      const creada = await inventarioService.crearPiezaStock(nueva, ctx);
       setPiezas((prev) => [creada, ...prev]);
+      return creada;
     },
-    [contexto],
+    [obtenerContextoAutorizado],
   );
+
+  const recargarPiezas = useCallback(async () => {
+    if (!contexto?.empresaId) return;
+    const pzs = await inventarioService.obtenerPiezasStock(contexto.empresaId);
+    setPiezas(pzs);
+  }, [contexto]);
+
+  /* ───────────────────────── Categorías ───────────────────────── */
 
   const agregarCategoria = useCallback(
     async (nombre: string): Promise<Categoria> => {
-      if (!contexto) {
-        throw new Error("No hay una empresa activa para crear la categoría");
-      }
+      const ctx = obtenerContextoAutorizado("crear categorías");
       const existente = categorias.find(
         (c) => c.nombre.toLowerCase() === nombre.trim().toLowerCase(),
       );
@@ -129,30 +165,25 @@ export function useInventario() {
         categorias.reduce((max, c) => Math.max(max, c.orden), 0) + 1;
       const creada = await inventarioService.crearCategoria(
         nombre,
-        contexto.empresaId,
+        ctx.empresaId,
         orden,
       );
       setCategorias((prev) => [...prev, creada]);
       return creada;
     },
-    [contexto, categorias],
+    [categorias, obtenerContextoAutorizado],
   );
-
-  const recargarPiezas = useCallback(async () => {
-    if (!contexto) return;
-    const pzs = await inventarioService.obtenerPiezasStock(contexto.empresaId);
-    setPiezas(pzs);
-  }, [contexto]);
 
   return {
     empresaId: contexto?.empresaId ?? null,
+    rol: contexto?.rol ?? null,
     filamentos,
     impresoras,
     piezas,
     categorias,
     cargando,
     error,
-    esAdmin,
+    puedeGestionarInventario,
     filamentosBajoStock,
     piezasBajoStock,
     agregarFilamento,

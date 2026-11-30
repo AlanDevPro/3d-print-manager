@@ -8,7 +8,6 @@ import {
 } from "@/features/parametros/types";
 import React from "react";
 import { EspecificacionesMaquinaCard } from "./EspecificacionesMaquinaCard";
-import { MonedaSelector } from "./MonedaSelector";
 import { ReglasMargenCard } from "./ReglasMargenCard";
 
 interface TarifasSectionProps {
@@ -38,11 +37,6 @@ export function TarifasSection({
 
   return (
     <>
-      <MonedaSelector
-        value={tarifas.monedaPrincipal ?? null}
-        onChange={(monedaPrincipal) => onChange({ monedaPrincipal })}
-      />
-
       <ParametroCampoNumero
         label="Tarifa Eléctrica"
         icon="flash-outline" // ⚡ Icono moderno relacionado con energía/electricidad

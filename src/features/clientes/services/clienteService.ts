@@ -1,19 +1,20 @@
-// @/features/clientes/services/clienteService.ts
+// src/features/clientes/services/clienteService.ts
 import { supabase } from "../../../../supabase/client";
 import {
-    mapClienteToDbInsert,
-    mapDbToCliente,
-    mapDbToClienteResumen,
-    type ClienteDbRow,
+  mapClienteToDbInsert,
+  mapDbToCliente,
+  mapDbToClienteResumen,
+  type ClienteDbRow,
 } from "../mappers/clienteMapper";
 import type {
-    Cliente,
-    ClienteInsertInput,
-    ClienteResumen,
-    ClienteUpdateInput,
+  Cliente,
+  ClienteInsertInput,
+  ClienteResumen,
+  ClienteUpdateInput,
 } from "../types";
 
 const TABLE = "clientes";
+const ROLES_PERMITIDOS_INSERTAR = ["propietario", "empleado"] as const;
 
 function logSupabaseError(contexto: string, error: any, extra?: object) {
   console.error(`❌ [clienteService] Error en ${contexto}:`, error?.message, {
@@ -23,18 +24,71 @@ function logSupabaseError(contexto: string, error: any, extra?: object) {
   });
 }
 
+function exigirEmpresaId(
+  empresaId: string | null | undefined,
+  contexto: string,
+): string {
+  const id = empresaId?.trim();
+  if (!id) {
+    throw new Error(
+      `No se pudo determinar la empresa actual (${contexto}). Cierra sesión y vuelve a entrar, o verifica que tu cuenta esté asociada a una empresa.`,
+    );
+  }
+  return id;
+}
+
 /**
- * Normaliza un nombre para comparación (trim, minúsculas, espacios colapsados)
- * de forma que "Juan  Pérez", "juan pérez" y " Juan Pérez " se consideren iguales.
+ * Verifica que el usuario autenticado tenga membresía activa en la empresa
+ * con rol "propietario" o "empleado" (excluyendo "admin" y "cliente").
  */
+async function assertPuedeInsertarCliente(empresaId: string): Promise<void> {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) {
+    logSupabaseError("assertPuedeInsertarCliente:auth", authError, {
+      empresaId,
+    });
+    throw authError;
+  }
+
+  const userId = authData.user?.id;
+  if (!userId) {
+    throw new Error(
+      "Debes iniciar sesión para registrar clientes en la empresa.",
+    );
+  }
+
+  const { data: membresia, error: miembroError } = await supabase
+    .from("empresa_miembros")
+    .select("rol, estado")
+    .eq("empresa_id", empresaId)
+    .eq("user_id", userId)
+    .eq("estado", "activo")
+    .maybeSingle();
+
+  if (miembroError) {
+    logSupabaseError("assertPuedeInsertarCliente:membresia", miembroError, {
+      empresaId,
+      userId,
+    });
+    throw miembroError;
+  }
+
+  if (
+    !membresia ||
+    !ROLES_PERMITIDOS_INSERTAR.includes(
+      membresia.rol as (typeof ROLES_PERMITIDOS_INSERTAR)[number],
+    )
+  ) {
+    throw new Error(
+      "Solo los usuarios con rol de propietario o empleado activos en esta empresa pueden registrar clientes.",
+    );
+  }
+}
+
 function normalizarNombre(nombre?: string | null): string {
   return (nombre ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/**
- * Verifica si existe un cliente registrado con el mismo número de teléfono en la empresa.
- * Se mantiene para casos donde solo se necesita un booleano (p.ej. actualizarCliente).
- */
 export async function existeTelefonoEnEmpresa(
   empresaId: string,
   telefono: string,
@@ -62,10 +116,6 @@ export async function existeTelefonoEnEmpresa(
   return (count ?? 0) > 0;
 }
 
-/**
- * Busca el cliente registrado con un teléfono dado dentro de la empresa.
- * Retorna el cliente completo si existe, o null si el teléfono está libre.
- */
 export async function buscarClientePorTelefono(
   empresaId: string,
   telefono: string,
@@ -124,32 +174,29 @@ export async function getClientes(empresaId: string): Promise<Cliente[]> {
   return (data as ClienteDbRow[]).map(mapDbToCliente);
 }
 
-/**
- * Registra un cliente, evitando duplicados por teléfono:
- * - Teléfono libre            -> se inserta un cliente nuevo.
- * - Teléfono ya existe y el
- *   nombre coincide           -> es el mismo cliente (puede tener varias
- *                                cotizaciones/pedidos); NO se inserta, se
- *                                retorna el registro existente para reutilizarlo.
- * - Teléfono ya existe pero
- *   el nombre es distinto     -> conflicto real; se lanza un error y NO se
- *                                registra nada.
- */
 export async function crearCliente(
   empresaId: string,
   input: ClienteInsertInput,
 ): Promise<Cliente> {
+  const empresaIdValida = exigirEmpresaId(empresaId, "crearCliente");
+  await assertPuedeInsertarCliente(empresaIdValida);
+
+  const nombre = input.nombre?.trim();
+  if (!nombre) {
+    throw new Error("Falta el nombre del cliente.");
+  }
+
   const telefono = input.telefono?.trim();
 
   if (telefono) {
     const clienteExistente = await buscarClientePorTelefono(
-      empresaId,
+      empresaIdValida,
       telefono,
     );
 
     if (clienteExistente) {
       const nombreExistente = normalizarNombre(clienteExistente.nombre);
-      const nombreNuevo = normalizarNombre(input.nombre);
+      const nombreNuevo = normalizarNombre(nombre);
 
       if (nombreExistente === nombreNuevo) {
         console.log(
@@ -164,7 +211,18 @@ export async function crearCliente(
     }
   }
 
-  const payload = mapClienteToDbInsert(empresaId, input);
+  const payload = {
+    ...mapClienteToDbInsert(empresaIdValida, { ...input, nombre }),
+    empresa_id: empresaIdValida,
+  };
+
+  if (__DEV__) {
+    console.log("🧾 [crearCliente] Insertando cliente:", {
+      empresa_id: payload.empresa_id,
+      nombre,
+      telefono: telefono ?? null,
+    });
+  }
 
   const { data, error } = await supabase
     .from(TABLE)
@@ -173,27 +231,38 @@ export async function crearCliente(
     .single();
 
   if (error) {
-    logSupabaseError("crearCliente", error, { empresaId, payload });
+    logSupabaseError("crearCliente", error, {
+      empresaId: empresaIdValida,
+      payload,
+    });
+
+    if (error.code === "42501") {
+      throw new Error(
+        "No tienes permisos para registrar clientes en esta empresa. Verifica que tu cuenta esté activa como propietario o empleado.",
+      );
+    }
+    if (error.code === "23503") {
+      throw new Error("La empresa actual no existe o fue eliminada.");
+    }
     throw error;
   }
 
-  // Si el cliente cuenta con un user_id de Auth, se asegura su vinculación en empresa_miembros con el rol "cliente"
   if (input.userId) {
     const { error: miembroError } = await supabase
       .from("empresa_miembros")
       .upsert(
         {
-          empresa_id: empresaId,
+          empresa_id: empresaIdValida,
           user_id: input.userId,
           rol: "cliente",
           estado: "activo",
         },
-        { onConflict: "empresa_id,user_id" },
+        { onConflict: "empresa_id,user_id", ignoreDuplicates: true },
       );
 
     if (miembroError) {
       logSupabaseError("vincularEmpresaMiembroCliente", miembroError, {
-        empresaId,
+        empresaId: empresaIdValida,
         userId: input.userId,
       });
     }

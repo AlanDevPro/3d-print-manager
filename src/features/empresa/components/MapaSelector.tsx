@@ -1,14 +1,16 @@
 import React, {
-    forwardRef,
-    useCallback,
-    useImperativeHandle,
-    useRef,
-    useState,
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useRef,
+  useState,
 } from "react";
 import { StyleSheet } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import type { Coordenadas } from "../types";
 import { construirHtmlMapa } from "../utils/leafletHtml";
+
+const WebViewNative = WebView as unknown as React.ComponentType<any>;
 
 export type TipoCapa = "calle" | "satelite";
 
@@ -39,7 +41,7 @@ export const MapaSelector = forwardRef<MapaSelectorHandle, Props>(
     },
     ref,
   ) {
-    const webRef = useRef<WebView>(null);
+    const webRef = useRef<any>(null);
 
     // El HTML se genera una sola vez: los cambios posteriores se envían por inyección de JS
     const [html] = useState(() =>
@@ -87,7 +89,7 @@ export const MapaSelector = forwardRef<MapaSelectorHandle, Props>(
     };
 
     return (
-      <WebView
+      <WebViewNative
         ref={webRef}
         style={styles.web}
         originWhitelist={["*"]}
@@ -112,5 +114,12 @@ export const MapaSelector = forwardRef<MapaSelectorHandle, Props>(
 );
 
 const styles = StyleSheet.create({
-  web: { ...StyleSheet.absoluteFillObject, backgroundColor: "#e5e3df" },
+  web: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "#e5e3df",
+  },
 });

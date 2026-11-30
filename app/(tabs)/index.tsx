@@ -3,8 +3,8 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { BrandHeader } from "@/features/dashboard/components/BrandHeader";
 import { CatalogoSection } from "@/features/dashboard/components/CatalogoSection";
 import { CotizacionesPendientesSection } from "@/features/dashboard/components/CotizacionesPendientesSection";
+import { DashboardKpis } from "@/features/dashboard/components/DashboardKpis";
 import { EstadoTallerSection } from "@/features/dashboard/components/EstadoTallerSection";
-import { KpiCarousel } from "@/features/dashboard/components/KpiCarousel";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { useTheme } from "@/hooks/useTheme";
 import { useFocusEffect } from "expo-router";
@@ -16,11 +16,15 @@ import {
   StyleSheet,
   Text,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 export default function InicioScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const nombre =
     user?.user_metadata?.full_name?.split(" ")[0] ?? user?.email ?? "usuario";
 
@@ -35,10 +39,13 @@ export default function InicioScreen() {
     refetch,
   } = useDashboardData();
 
-  // Refrescar los datos cada vez que la pestaña entra en foco
+  const handleRefresh = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+
   useFocusEffect(
     useCallback(() => {
-      refetch();
+      void refetch();
     }, [refetch]),
   );
 
@@ -50,6 +57,7 @@ export default function InicioScreen() {
           styles.centered,
           { backgroundColor: theme.bgPrimary },
         ]}
+        edges={["top"]}
       >
         <ActivityIndicator color={theme.primary} size="large" />
       </SafeAreaView>
@@ -62,9 +70,12 @@ export default function InicioScreen() {
       edges={["top"]}
     >
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(insets.top > 0 ? 8 : 12, 12) },
+        ]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={refetch} />
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
       >
         <BrandHeader theme={theme} nombre={nombre} />
@@ -75,7 +86,7 @@ export default function InicioScreen() {
           </Text>
         )}
 
-        <KpiCarousel theme={theme} kpis={kpis} />
+        <DashboardKpis theme={theme} kpis={kpis} />
         <CotizacionesPendientesSection
           theme={theme}
           cotizaciones={cotizacionesPendientes}
@@ -90,6 +101,6 @@ export default function InicioScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   centered: { alignItems: "center", justifyContent: "center" },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 18 },
+  content: { paddingBottom: 32, gap: 18 },
   errorText: { color: "#EF4444", fontSize: 12 },
 });

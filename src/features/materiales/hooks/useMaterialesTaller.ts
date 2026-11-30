@@ -1,5 +1,14 @@
+// src/features/materiales/hooks/useMaterialesTaller.ts
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { useCallback, useEffect, useState } from "react";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { supabase } from "../../../../supabase/client";
 import {
   getConfiguracionEmpresa,
@@ -15,8 +24,30 @@ import type {
   ReglaMargenGanancia,
 } from "../types";
 
+async function obtenerRolActivoEnEmpresa(
+  userId: string,
+  empresaId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("empresa_miembros")
+    .select("rol")
+    .eq("user_id", userId)
+    .eq("empresa_id", empresaId)
+    .eq("estado", "activo")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `No se pudo verificar tu rol en la empresa: ${error.message}`,
+    );
+  }
+
+  return data?.rol ?? null;
+}
+
 export function useMaterialesTaller() {
-  const { user } = useAuth();
+  const { user, initialized } = useAuth();
+  const instanceId = useId().replace(/:/g, "");
 
   const [materiales, setMateriales] = useState<Material[]>([]);
   const [impresoras, setImpresoras] = useState<Impresora[]>([]);
@@ -24,152 +55,194 @@ export function useMaterialesTaller() {
     useState<ConfiguracionEmpresa | null>(null);
   const [reglasMargen, setReglasMargen] = useState<ReglaMargenGanancia[]>([]);
   const [empresaId, setEmpresaId] = useState<string | null>(null);
+  const [rol, setRol] = useState<string | null>(null);
 
   const [cargando, setCargando] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const cargarDatos = useCallback(async () => {
-    if (!user) return;
-    setCargando(true);
-    setError(null);
+  // Evita cargas concurrentes: si ya hay una en curso, se reutiliza la misma promesa.
+  const enCursoRef = useRef<Promise<void> | null>(null);
 
-    try {
-      const activeEmpresaId = await getEmpresaIdByUserId(user.id);
-      setEmpresaId(activeEmpresaId);
+  const userId = user?.id ?? null;
 
-      const [mats, imps, cfg, reglas] = await Promise.all([
-        getMaterialesActivos(activeEmpresaId),
-        getImpresorasActivas(activeEmpresaId),
-        getConfiguracionEmpresa(activeEmpresaId),
-        getReglasMargenGanancia(activeEmpresaId),
-      ]);
+  const cargarDatos = useCallback((): Promise<void> => {
+    if (!initialized) return Promise.resolve();
+    if (enCursoRef.current) return enCursoRef.current;
 
-      setMateriales(mats);
-      setImpresoras(imps);
-      setConfiguracion(cfg);
-      setReglasMargen(reglas);
-    } catch (e: any) {
-      setError(e.message ?? "Error cargando los recursos del taller");
-    } finally {
-      setCargando(false);
-    }
-  }, [user]);
+    const tarea = (async () => {
+      if (!userId) {
+        setEmpresaId(null);
+        setRol(null);
+        setMateriales([]);
+        setImpresoras([]);
+        setConfiguracion(null);
+        setReglasMargen([]);
+        setError(null);
+        setCargando(false);
+        return;
+      }
+
+      setCargando(true);
+      setError(null);
+
+      try {
+        const activeEmpresaId = await getEmpresaIdByUserId(userId);
+        const rolActivo = await obtenerRolActivoEnEmpresa(
+          userId,
+          activeEmpresaId,
+        );
+
+        const [mats, imps, cfg, reglas] = await Promise.all([
+          getMaterialesActivos(activeEmpresaId),
+          getImpresorasActivas(activeEmpresaId),
+          getConfiguracionEmpresa(activeEmpresaId),
+          getReglasMargenGanancia(activeEmpresaId),
+        ]);
+
+        setEmpresaId(activeEmpresaId);
+        setRol(rolActivo);
+        setMateriales(mats);
+        setImpresoras(imps);
+        setConfiguracion(cfg);
+        setReglasMargen(reglas);
+      } catch (e: unknown) {
+        const mensajeError =
+          e instanceof Error
+            ? e.message
+            : "Error cargando los recursos del taller";
+        console.error("[useMaterialesTaller] Error en cargarDatos:", e);
+        setError(mensajeError);
+        setMateriales([]);
+        setImpresoras([]);
+        setConfiguracion(null);
+        setReglasMargen([]);
+        setEmpresaId(null);
+        setRol(null);
+      } finally {
+        setCargando(false);
+      }
+    })().finally(() => {
+      enCursoRef.current = null;
+    });
+
+    enCursoRef.current = tarea;
+    return tarea;
+  }, [userId, initialized]);
+
+  // Referencia siempre actualizada → `recargar` tiene identidad estable.
+  const cargarDatosRef = useRef(cargarDatos);
+  cargarDatosRef.current = cargarDatos;
+  const recargar = useCallback(() => cargarDatosRef.current(), []);
 
   useEffect(() => {
     cargarDatos();
   }, [cargarDatos]);
 
-  // ============================================================================
-  // SUSCRIPCIÓN EN TIEMPO REAL (SUPABASE REALTIME)
-  // ============================================================================
+  /* ---------------- REALTIME ---------------- */
   useEffect(() => {
     if (!empresaId) return;
 
+    let activo = true;
+
+    const refrescar = async (fn: () => Promise<void>, etiqueta: string) => {
+      if (!activo) return;
+      try {
+        await fn();
+      } catch (err) {
+        console.error(`[Realtime] Error refrescando ${etiqueta}:`, err);
+      }
+    };
+
+    const filtro = `empresa_id=eq.${empresaId}`;
+    const prefijoTopic = `taller_changes_${empresaId}_${instanceId}`;
+
+    // Limpia cualquier instancia previa con el mismo prefijo de esta hook-instance
+    for (const existente of supabase.getChannels()) {
+      if (existente.topic.includes(prefijoTopic)) {
+        void supabase.removeChannel(existente);
+      }
+    }
+
     const channel = supabase
-      .channel(`taller_changes_${empresaId}`)
-      // 1. Cambios en Filamentos / Materiales
+      .channel(`${prefijoTopic}_${Date.now()}`)
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "filamentos",
-          filter: `empresa_id=eq.${empresaId}`,
-        },
-        async () => {
-          const matsActualizados = await getMaterialesActivos(empresaId);
-          setMateriales(matsActualizados);
-        },
+        { event: "*", schema: "public", table: "filamentos", filter: filtro },
+        () =>
+          refrescar(
+            async () => setMateriales(await getMaterialesActivos(empresaId)),
+            "filamentos",
+          ),
       )
-      // 2. Cambios en Impresoras
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "impresoras",
-          filter: `empresa_id=eq.${empresaId}`,
-        },
-        async () => {
-          const impsActualizadas = await getImpresorasActivas(empresaId);
-          setImpresoras(impsActualizadas);
-        },
+        { event: "*", schema: "public", table: "impresoras", filter: filtro },
+        () =>
+          refrescar(
+            async () => setImpresoras(await getImpresorasActivas(empresaId)),
+            "impresoras",
+          ),
       )
-      // 3. Cambios en Configuración de la Empresa
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "configuracion_empresa",
-          filter: `empresa_id=eq.${empresaId}`,
+          filter: filtro,
         },
-        async (payload) => {
-          console.log(
-            "[Realtime] 🔄 Evento recibido en configuracion_empresa:",
-            payload,
-          );
-          try {
-            const cfgActualizada = await getConfiguracionEmpresa(empresaId);
-            setConfiguracion(cfgActualizada);
-            console.log(
-              "[Realtime] ✅ Estado de configuracion actualizado correctamente:",
-              cfgActualizada,
-            );
-          } catch (err) {
-            console.error(
-              "[Realtime] ❌ Error al recargar configuración tras evento:",
-              err,
-            );
-          }
-        },
+        () =>
+          refrescar(
+            async () =>
+              setConfiguracion(await getConfiguracionEmpresa(empresaId)),
+            "configuración",
+          ),
       )
-      // 4. Cambios en Reglas de Margen
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "reglas_margen_ganancia",
-          filter: `empresa_id=eq.${empresaId}`,
+          filter: filtro,
         },
-        async () => {
-          const reglasActualizadas = await getReglasMargenGanancia(empresaId);
-          setReglasMargen(reglasActualizadas);
-        },
+        () =>
+          refrescar(
+            async () =>
+              setReglasMargen(await getReglasMargenGanancia(empresaId)),
+            "reglas de margen",
+          ),
       )
       .subscribe((status, err) => {
-        if (err) {
-          const errorMessage = err.message || "";
-          // Ignoramos de forma limpia el código 1000 (cierre normal de rutina / heartbeat)
-          if (errorMessage.includes("socket closed: 1000")) {
-            console.log(
-              `[Realtime] ℹ️ Conexión de canal refrescada de forma limpia (Código 1000) para empresa: ${empresaId}`,
-            );
-          } else {
-            console.error(
-              "[Realtime] ❌ Error real en la conexión del canal de Supabase:",
-              err,
-            );
-          }
-        } else {
-          console.log(`[Realtime] 📡 Estado del canal (${empresaId}):`, status);
+        if (!activo) return;
+        if (err && !(err.message || "").includes("socket closed: 1000")) {
+          console.error("[Realtime] Error en el canal de Supabase:", err);
+        } else if (__DEV__) {
+          console.log(`[Realtime] Estado del canal (${empresaId}):`, status);
         }
       });
 
     return () => {
-      supabase.removeChannel(channel);
+      activo = false;
+      void supabase.removeChannel(channel);
     };
-  }, [empresaId]);
+  }, [empresaId, instanceId]);
+
+  const puedeGestionarTaller = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
 
   return {
     empresaId,
+    rol,
+    puedeGestionarTaller,
     materiales,
     impresoras,
     configuracion,
     reglasMargen,
-    cargando,
+    cargando: cargando || !initialized,
     error,
-    recargar: cargarDatos,
+    recargar,
   };
 }

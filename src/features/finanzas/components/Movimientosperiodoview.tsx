@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
+import { useEmpresaActual } from "@/context/EmpresaContext";
 import { DiaMesModal } from "@/features/finanzas/components/DiaMesModal";
 import { ListaMovimientos } from "@/features/finanzas/components/ListaMovimientos";
 import { MonthIconSelector } from "@/features/finanzas/components/MonthIconSelector";
@@ -20,6 +21,10 @@ import {
   obtenerMesPorDefecto,
 } from "../utils/fechasMes";
 import { obtenerDiaPorDefecto, obtenerDiasSemana } from "../utils/fechasSemana";
+import {
+  puedeGestionarFinanzas,
+  puedeVerFinanzas,
+} from "../utils/finanzasAcceso";
 import { ordenarPorActividad } from "../utils/ordenMovimientos";
 
 interface Props {
@@ -31,11 +36,16 @@ interface Props {
 const MESES_POR_PAGINA = 6;
 const POR_PAGINA = 10;
 
-/** Fecha lista para comparar: usa fechaISO si existe, si no `fecha`. */
 const fechaDe = (m: { fechaISO?: string; fecha: string }) =>
   m.fechaISO || m.fecha;
 
 export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
+  const { empresaId, rol, cargando: cargandoEmpresa } = useEmpresaActual();
+  const puedeVer = Boolean(
+    !cargandoEmpresa && empresaId && puedeVerFinanzas(rol),
+  );
+  const puedeGestionar = puedeGestionarFinanzas(rol, empresaId);
+
   const esSemana = periodo === "semana";
 
   // ---------- Modo "semana": lun-dom + día seleccionado ----------
@@ -48,7 +58,7 @@ export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
     movimientos: movimientosSemana,
     loading: cargandoSemana,
     error: errorSemana,
-  } = useMovimientosPorSemana(tipo, diasSemana, esSemana);
+  } = useMovimientosPorSemana(tipo, diasSemana, esSemana && puedeVer);
 
   const movimientosDelDia = useMemo(
     () =>
@@ -86,7 +96,7 @@ export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
     tipo,
     mesSeleccionado.anio,
     mesSeleccionado.mes,
-    !esSemana,
+    !esSemana && puedeVer,
   );
 
   const movimientosMesFiltrados = useMemo(() => {
@@ -104,7 +114,8 @@ export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
 
   // ---------- Lista + paginación según el modo activo ----------
   const listaActiva = esSemana ? movimientosDelDia : movimientosMesFiltrados;
-  const cargandoLista = esSemana ? cargandoSemana : cargandoMes;
+  const cargandoLista =
+    cargandoEmpresa || (esSemana ? cargandoSemana : cargandoMes);
   const errorLista = esSemana ? errorSemana : errorMes;
 
   const { pagina, totalPaginas, itemsPagina, irAPagina } = usePaginacion(
@@ -119,8 +130,27 @@ export function MovimientosPeriodoView({ theme, tipo, periodo }: Props) {
 
   const nombreTipo = tipo === "ingreso" ? "ingresos" : "egresos";
 
+  if (!cargandoEmpresa && !puedeVer) {
+    return (
+      <Text
+        style={{
+          color: theme.textSecondary,
+          fontSize: 13,
+          textAlign: "center",
+          paddingVertical: 12,
+        }}
+      >
+        Solo propietarios y empleados activos de la empresa pueden consultar los{" "}
+        {nombreTipo}.
+      </Text>
+    );
+  }
+
   return (
-    <View style={{ gap: 14 }}>
+    <View
+      style={{ gap: 14 }}
+      accessibilityState={{ disabled: !puedeGestionar }}
+    >
       {esSemana ? (
         <WeekDaySelector
           theme={theme}

@@ -1,4 +1,4 @@
-//src/features/inventario/hooks/useItemsCotizados.ts
+// src/features/inventario/hooks/useItemsCotizados.ts
 import { useEffect, useState } from "react";
 import { buscarItemsCotizados } from "../services/inventarioService";
 import type { ItemCotizado } from "../types";

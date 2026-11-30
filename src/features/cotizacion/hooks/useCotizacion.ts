@@ -1,19 +1,10 @@
 // src/features/cotizacion/hooks/useCotizacion.ts
-//
-// 🆕 Cambios de fondo:
-//  1) `form.filamento_id` (global) desapareció: ahora cada pieza tiene su
-//     propio `filamento_id` (types/index.ts debe tenerlo en PiezaFormState).
-//  2) Nuevo flujo "pieza ya cotizada": `agregarPiezaDesdeHistorial`,
-//     `aplicarPiezaDeHistorial`, `cancelarBusquedaHistorial` y el set
-//     `piezasPendientesHistorial` (qué piezas están mostrando el buscador
-//     en vez del formulario normal).
-//  3) `agregarPieza` se dividió en `agregarPiezaNueva` (antes "Otra pieza")
-//     y `agregarPiezaDesdeHistorial`.
-
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useClientes } from "@/features/clientes/hooks/useClientes";
+import type { ClienteInsertInput } from "@/features/clientes/types";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
 import { useMaterialesTaller } from "@/features/materiales/hooks/useMaterialesTaller";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { guardarCotizacion } from "../services/cotizacionService";
 import type {
   CotizacionItemHistorial,
@@ -28,6 +19,7 @@ const initialForm: CotizarFormState = {
   nombre_cliente: "",
   telefono_cliente: "",
   impresora_id: "",
+  filamento_id: "",
   regla_margen_id: "",
   margen_ganancia_pct: "",
   porcentaje_riesgo: "0",
@@ -40,11 +32,10 @@ const initialForm: CotizarFormState = {
   notas: "",
 };
 
-// Campos del form que invalidan el resultado (ya NO incluye filamento_id:
-// ahora vive en cada pieza y se controla en updatePiezaField).
 const CAMPOS_QUE_AFECTAN_CALCULO: ReadonlySet<keyof CotizarFormState> = new Set(
   [
     "impresora_id",
+    "filamento_id",
     "regla_margen_id",
     "margen_ganancia_pct",
     "porcentaje_riesgo",
@@ -74,6 +65,7 @@ export function useCotizacion() {
 
   const {
     empresaId,
+    rol,
     materiales: filamentos,
     impresoras,
     configuracion: config,
@@ -83,20 +75,20 @@ export function useCotizacion() {
     recargar: recargarTaller,
   } = useMaterialesTaller();
 
+  // ÚNICA instancia de useClientes en toda la pantalla de cotización.
   const {
     clientes,
     cargando: cargandoClientes,
     crearCliente,
-    buscarPorTelefono,
+    guardarCliente,
     recargar: recargarClientes,
-  } = useClientes();
+  } = useClientes(empresaId);
 
   const [form, setForm] = useState<CotizarFormState>(initialForm);
   const [piezas, setPiezas] = useState<PiezaFormState[]>([crearPiezaVacia(1)]);
   const [piezaActivaId, setPiezaActivaId] = useState<string>(piezas[0].id);
   const [resultado, setResultado] = useState<ResultadoCotizacion | null>(null);
 
-  // 🆕 Piezas que están en modo "buscar en el historial" (aún sin llenar).
   const [piezasPendientesHistorial, setPiezasPendientesHistorial] = useState<
     Set<string>
   >(new Set());
@@ -110,6 +102,11 @@ export function useCotizacion() {
   }, [errorTaller]);
 
   const tiempoPreparacionTocadoManual = useRef(false);
+
+  const puedeGuardarCotizacion = useMemo(
+    () => Boolean(user?.id && empresaId && esRolStaffEmpresa(rol)),
+    [user?.id, empresaId, rol],
+  );
 
   const updateField = useCallback(
     (field: keyof CotizarFormState, value: string) => {
@@ -149,7 +146,6 @@ export function useCotizacion() {
     setResultado(null);
   }, [config?.tiempo_dedicacion_minutos]);
 
-  /** Si la impresora seleccionada desaparece del catálogo, se limpia la selección. */
   useEffect(() => {
     setForm((prev) => {
       const impresoraSigueExistiendo =
@@ -160,10 +156,6 @@ export function useCotizacion() {
     });
   }, [impresoras]);
 
-  /**
-   * 🆕 Igual, pero por pieza: si el filamento elegido en una pieza deja de
-   * existir en el catálogo, se limpia SOLO el filamento de esa pieza.
-   */
   useEffect(() => {
     setPiezas((prev) => {
       let cambio = false;
@@ -193,7 +185,6 @@ export function useCotizacion() {
     [],
   );
 
-  /** "Nueva pieza": formulario en blanco para llenar a mano. */
   const agregarPiezaNueva = useCallback(() => {
     setPiezas((prev) => {
       const nueva = crearPiezaVacia(prev.length + 1);
@@ -203,7 +194,6 @@ export function useCotizacion() {
     setResultado(null);
   }, []);
 
-  /** "Pieza ya cotizada": crea la pieza y la marca para mostrar el buscador de historial. */
   const agregarPiezaDesdeHistorial = useCallback(() => {
     setPiezas((prev) => {
       const nueva = crearPiezaVacia(prev.length + 1);
@@ -214,7 +204,6 @@ export function useCotizacion() {
     setResultado(null);
   }, []);
 
-  /** El usuario eligió una pieza del historial: se llenan sus campos. */
   const aplicarPiezaDeHistorial = useCallback(
     (id: string, item: CotizacionItemHistorial) => {
       setPiezas((prev) =>
@@ -248,7 +237,6 @@ export function useCotizacion() {
     [],
   );
 
-  /** El usuario canceló la búsqueda en el historial: pasa a llenar la pieza a mano. */
   const cancelarBusquedaHistorial = useCallback((id: string) => {
     setPiezasPendientesHistorial((set) => {
       const next = new Set(set);
@@ -380,7 +368,7 @@ export function useCotizacion() {
             form.tiempo_postprocesado_minutos || 0,
           ),
           impresora,
-          filamentos, // 🆕 catálogo completo — cada pieza resuelve su propio material adentro
+          filamentos,
           porcentaje_riesgo: Number(form.porcentaje_riesgo || 0),
           precio_personalizacion: Number(form.precio_personalizacion || 0),
           regla_margen_id: form.regla_margen_id,
@@ -413,30 +401,43 @@ export function useCotizacion() {
     const nombre = form.nombre_cliente.trim();
     if (!nombre) return null;
 
-    if (form.telefono_cliente.trim()) {
-      const existente = buscarPorTelefono(form.telefono_cliente.trim());
-      if (existente) return existente.id;
+    if (!empresaId || !esRolStaffEmpresa(rol)) {
+      throw new Error(
+        "Solo propietarios y empleados activos de la empresa actual pueden registrar clientes.",
+      );
     }
 
-    const nuevo = await crearCliente({
+    const input = {
       nombre,
       telefono: form.telefono_cliente.trim() || null,
-      empresa_id: empresaId,
-    } as Parameters<typeof crearCliente>[0]);
+    } as unknown as ClienteInsertInput;
 
+    const nuevo = await crearCliente(input);
     return nuevo?.id ?? null;
   }, [
     form.cliente_id,
     form.nombre_cliente,
     form.telefono_cliente,
     empresaId,
-    buscarPorTelefono,
+    rol,
     crearCliente,
   ]);
 
   const guardar = useCallback(
     async (extraData?: { cliente_id?: string }): Promise<any> => {
       if (!user || !resultado) return null;
+
+      if (!empresaId) {
+        setError("No hay una empresa activa para guardar la cotización.");
+        return null;
+      }
+
+      if (!esRolStaffEmpresa(rol)) {
+        setError(
+          "Solo propietarios y empleados activos de la empresa pueden guardar cotizaciones.",
+        );
+        return null;
+      }
 
       setGuardando(true);
       setError(null);
@@ -446,7 +447,7 @@ export function useCotizacion() {
 
         const respuestaBD = await guardarCotizacion({
           userId: user.id,
-          empresaId: empresaId ?? undefined,
+          empresaId,
           clienteId,
           clienteNombre: form.nombre_cliente || "Cliente General",
           clienteContacto: form.telefono_cliente || null,
@@ -484,7 +485,7 @@ export function useCotizacion() {
       } catch (e: unknown) {
         const msg =
           e instanceof Error ? e.message : "Error al guardar la cotización";
-        console.error("❌ guardarCotizacion falló:", e);
+        console.error("guardarCotizacion falló:", e);
         setError(msg);
         return null;
       } finally {
@@ -494,6 +495,7 @@ export function useCotizacion() {
     [
       user,
       empresaId,
+      rol,
       resultado,
       form,
       piezas,
@@ -520,10 +522,13 @@ export function useCotizacion() {
     impresoras,
     filamentos,
     clientes,
+    guardarCliente,
     config,
     reglasMargen,
     resultado,
     empresaId,
+    rol,
+    puedeGuardarCotizacion,
     cargandoDatos: cargandoTaller || cargandoClientes,
     calculando,
     guardando,

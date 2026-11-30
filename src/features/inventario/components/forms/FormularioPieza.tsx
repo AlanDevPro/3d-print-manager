@@ -29,12 +29,12 @@ import {
   formatearMoneda,
   hoyISO,
 } from "../../utils/formatters";
+import { paleta, type AppTheme } from "../../utils/paleta";
 import {
   formatearGramos,
   formatearTiempo,
   nombreImpresora,
 } from "../../utils/piezaFormat";
-import { paleta, type AppTheme } from "../../utils/paleta";
 import { ChipSelector, type OpcionChip } from "./ChipSelector";
 
 type Props = {
@@ -185,7 +185,10 @@ export function FormularioPieza({
     if (!Number.isFinite(cant) || cant < 1)
       return Alert.alert("Cantidad inválida", "La cantidad debe ser 1 o más.");
     if (!Number.isFinite(prec) || prec < 0)
-      return Alert.alert("Precio inválido", "Ingresa un precio de venta válido.");
+      return Alert.alert(
+        "Precio inválido",
+        "Ingresa un precio de venta válido.",
+      );
     if (!Number.isFinite(cost) || cost < 0)
       return Alert.alert("Costo inválido", "Ingresa un costo estimado válido.");
     if (!Number.isFinite(pes) || pes < 0)
@@ -239,6 +242,12 @@ export function FormularioPieza({
     </View>
   );
 
+  const emptyComponent = !buscando ? (
+    <Text style={[styles.vacio, { color: c.textoSecundario }]}>
+      No se encontraron piezas cotizadas.
+    </Text>
+  ) : undefined;
+
   return (
     <Modal
       visible={visible}
@@ -278,7 +287,9 @@ export function FormularioPieza({
                 style={[styles.buscadorInput, { color: c.texto }]}
                 autoCorrect={false}
               />
-              {buscando && <ActivityIndicator size="small" color={c.primario} />}
+              {buscando && (
+                <ActivityIndicator size="small" color={c.primario} />
+              )}
             </View>
 
             {error ? (
@@ -290,13 +301,7 @@ export function FormularioPieza({
               keyExtractor={(i) => i.id}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.lista}
-              ListEmptyComponent={
-                !buscando ? (
-                  <Text style={[styles.vacio, { color: c.textoSecundario }]}>
-                    No se encontraron piezas cotizadas.
-                  </Text>
-                ) : null
-              }
+              ListEmptyComponent={emptyComponent}
               renderItem={({ item }) => {
                 const yaEnStock = idsItemsEnStock.includes(item.id);
                 return (
@@ -320,10 +325,7 @@ export function FormularioPieza({
                         numberOfLines={1}
                         style={[styles.itemSub, { color: c.textoSecundario }]}
                       >
-                        {[
-                          item.materialTipo,
-                          item.impresoraModelo,
-                        ]
+                        {[item.materialTipo, item.impresoraModelo]
                           .filter(Boolean)
                           .join(" · ") || "Sin material / impresora"}
                       </Text>

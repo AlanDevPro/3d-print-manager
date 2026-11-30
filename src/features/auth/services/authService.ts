@@ -1,16 +1,72 @@
-//src/feature/auth/services/authService
+// src/feature/auth/services/authService.ts
 import { makeRedirectUri } from "expo-auth-session";
-import * as QueryParams from "expo-auth-session/build/QueryParams";
 import * as WebBrowser from "expo-web-browser";
 
 import { supabase } from "../../../../supabase/client";
+import { mapDatosRegistroToMetadata } from "../mappers/authMapper";
+import type { DatosRegistro, SignUpResult } from "../types/auth.types";
+import { asegurarPerfilCliente } from "./perfilProvisionService";
 
 WebBrowser.maybeCompleteAuthSession();
 
-export const signUpWithEmail = async (email: string, password: string) => {
-  const { data, error } = await supabase.auth.signUp({ email, password });
+export type { DatosRegistro };
+
+const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error("SIGNOUT_TIMEOUT")), ms),
+    ),
+  ]);
+
+function extraerParametrosAuth(urlStr: string): Record<string, string> {
+  const params: Record<string, string> = {};
+  try {
+    const parsed = new URL(urlStr);
+    parsed.searchParams.forEach((value, key) => {
+      params[key] = value;
+    });
+    if (parsed.hash && parsed.hash.length > 1) {
+      const hashParams = new URLSearchParams(parsed.hash.slice(1));
+      hashParams.forEach((value, key) => {
+        params[key] = value;
+      });
+    }
+  } catch {
+    const queryPart = urlStr.split("?")[1]?.split("#")[0] ?? "";
+    const hashPart = urlStr.split("#")[1] ?? "";
+    for (const part of [queryPart, hashPart]) {
+      if (!part) continue;
+      new URLSearchParams(part).forEach((value, key) => {
+        params[key] = value;
+      });
+    }
+  }
+  return params;
+}
+
+export const signUpWithEmail = async (
+  email: string,
+  password: string,
+  datos?: DatosRegistro,
+): Promise<SignUpResult> => {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: mapDatosRegistroToMetadata(datos) },
+  });
   if (error) throw error;
-  return data;
+
+  if (data.user && data.user.identities?.length === 0) {
+    throw new Error("User already registered");
+  }
+
+  if (data.session) {
+    await asegurarPerfilCliente();
+    return { needsEmailConfirmation: false };
+  }
+
+  return { needsEmailConfirmation: true };
 };
 
 export const signInWithEmail = async (email: string, password: string) => {
@@ -19,6 +75,8 @@ export const signInWithEmail = async (email: string, password: string) => {
     password,
   });
   if (error) throw error;
+
+  await asegurarPerfilCliente();
   return data;
 };
 
@@ -33,31 +91,25 @@ export const loginWithGoogle = async () => {
       provider: "google",
       options: { redirectTo, skipBrowserRedirect: true },
     });
-
     if (error) throw error;
+    if (!data?.url) return null;
 
-    if (data?.url) {
-      const result = await WebBrowser.openAuthSessionAsync(
-        data.url,
-        redirectTo,
-      );
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== "success" || !result.url) return null;
 
-      if (result.type === "success" && result.url) {
-        const { params, errorCode } = QueryParams.getQueryParams(result.url);
-        if (errorCode) throw new Error(`Error OAuth: ${errorCode}`);
+    const params = extraerParametrosAuth(result.url);
+    const errorCode = params.error_code ?? params.error;
+    if (errorCode) throw new Error(`Error OAuth: ${errorCode}`);
 
-        const { access_token, refresh_token } = params;
-        if (access_token && refresh_token) {
-          const { data: sessionData, error: sessionError } =
-            await supabase.auth.setSession({
-              access_token,
-              refresh_token,
-            });
-          if (sessionError) throw sessionError;
-          return sessionData;
-        }
-      }
-    }
+    const { access_token, refresh_token } = params;
+    if (!access_token || !refresh_token) return null;
+
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.setSession({ access_token, refresh_token });
+    if (sessionError) throw sessionError;
+
+    await asegurarPerfilCliente();
+    return sessionData;
   } catch (err) {
     console.error("Error durante inicio de sesión con Google:", err);
     throw err;
@@ -77,7 +129,6 @@ export const changePassword = async (passActual: string, passNueva: string) => {
     email: user.email,
     password: passActual,
   });
-
   if (signInError) throw new Error("La contraseña actual es incorrecta.");
 
   const { error: updateError } = await supabase.auth.updateUser({
@@ -91,7 +142,6 @@ export const deleteAccount = async (userId: string) => {
     .from("profiles")
     .delete()
     .eq("id", userId);
-
   if (profileError) throw profileError;
 
   const { error: authError } = await supabase.rpc("delete_user_account");
@@ -100,6 +150,14 @@ export const deleteAccount = async (userId: string) => {
 };
 
 export const signOut = async () => {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  try {
+    const { error } = await withTimeout(
+      supabase.auth.signOut({ scope: "local" }),
+      5000,
+    );
+    if (error) throw error;
+  } catch (err) {
+    console.warn("signOut no completó limpiamente:", err);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  }
 };

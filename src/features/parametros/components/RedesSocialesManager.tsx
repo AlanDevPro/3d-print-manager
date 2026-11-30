@@ -2,19 +2,19 @@ import { radii, spacing } from "@/constants/theme";
 import { ThemeContext } from "@/context/ThemeContext";
 import type { RedSocialItem } from "@/features/parametros/types";
 import {
-    REDES_SOCIALES,
-    normalizarUrlRed,
-    obtenerMetaRed,
+  REDES_SOCIALES,
+  normalizarUrlRed,
+  obtenerMetaRed,
 } from "@/features/parametros/utils/redesSocialesUtils";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useContext } from "react";
 import {
-    Linking,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 export type { RedSocialItem };
@@ -140,7 +140,7 @@ export function RedesSocialesManager({
               <Ionicons
                 name="close-circle"
                 size={20}
-                color={theme.error ?? "#ef4444"}
+                color={theme.danger ?? "#ef4444"}
               />
             </Pressable>
           </View>

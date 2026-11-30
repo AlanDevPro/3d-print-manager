@@ -1,7 +1,15 @@
+// src/context/AuthContext.tsx
 import { usePerfilHibrido } from "@/features/auth/hooks/usePerfilHibrido";
 import { RolUsuario } from "@/features/auth/types";
 import { Session, User } from "@supabase/supabase-js";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { supabase } from "../../supabase/client";
 
 export interface Profile {
@@ -18,6 +26,7 @@ export interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   initialized: boolean;
+  isAuthenticated: boolean;
   refreshProfile: () => Promise<void>;
 }
 
@@ -26,6 +35,7 @@ export const AuthContext = createContext<AuthContextValue>({
   user: null,
   profile: null,
   initialized: false,
+  isAuthenticated: false,
   refreshProfile: async () => {},
 });
 
@@ -34,66 +44,86 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [sessionInitializing, setSessionInitializing] = useState(true);
 
   const user = session?.user ?? null;
+  const activeUserId = !sessionInitializing && user?.id ? user.id : undefined;
 
-  // 1. Delegamos la obtención, caché y sincronización en tiempo real del perfil al hook híbrido
   const {
     data: rawProfile,
     isLoading: isProfileLoading,
     refetch,
-  } = usePerfilHibrido(user?.id);
+  } = usePerfilHibrido(activeUserId);
 
-  // 2. Control del ciclo de vida de autenticación (JWT y tokens de Supabase Auth)
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
-      setSession(initialSession);
-      setSessionInitializing(false);
-    });
+    let mounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: initialSession } }) => {
+        if (!mounted) return;
+        setSession(initialSession);
+        setSessionInitializing(false);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setSession(null);
+        setSessionInitializing(false);
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (_event, currentSession) => {
+        if (!mounted) return;
         setSession(currentSession);
         setSessionInitializing(false);
       },
     );
 
     return () => {
+      mounted = false;
       authListener.subscription.unsubscribe();
     };
   }, []);
 
-  // 3. Mapear estrictamente los campos existentes en la tabla `profiles`
-  const profile: Profile | null = rawProfile
-    ? {
-        id: rawProfile.id,
-        email: rawProfile.email ?? user?.email ?? "",
-        full_name: rawProfile.full_name ?? null,
-        telefono: rawProfile.telefono ?? null,
-        avatar_url: rawProfile.avatarUrl ?? rawProfile.avatarUrl ?? null,
-        rol: (rawProfile.rol as RolUsuario) ?? "cliente",
-      }
-    : null;
+  const profile: Profile | null = useMemo(() => {
+    if (!rawProfile) return null;
+    const anyProfile = rawProfile as unknown as Record<string, unknown>;
+    const resolvedAvatar =
+      typeof anyProfile.avatar_url === "string"
+        ? anyProfile.avatar_url
+        : typeof anyProfile.avatarUrl === "string"
+          ? anyProfile.avatarUrl
+          : null;
 
-  // La app se considera inicializada cuando la sesión resuelve Y cuando finaliza la carga del perfil
+    return {
+      id: rawProfile.id,
+      email: rawProfile.email ?? user?.email ?? "",
+      full_name: rawProfile.full_name ?? null,
+      telefono: rawProfile.telefono ?? null,
+      avatar_url: resolvedAvatar,
+      rol: (rawProfile.rol as RolUsuario) ?? "cliente",
+    };
+  }, [rawProfile, user?.email]);
+
   const initialized =
-    !sessionInitializing && !(Boolean(user) && isProfileLoading);
+    !sessionInitializing && !(Boolean(activeUserId) && isProfileLoading);
 
-  const refreshProfile = async () => {
+  const isAuthenticated = initialized && Boolean(session && user);
+
+  const refreshProfile = useCallback(async () => {
     await refetch();
-  };
+  }, [refetch]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        session,
-        user,
-        profile,
-        initialized,
-        refreshProfile,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      user,
+      profile,
+      initialized,
+      isAuthenticated,
+      refreshProfile,
+    }),
+    [session, user, profile, initialized, isAuthenticated, refreshProfile],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

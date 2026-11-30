@@ -12,6 +12,14 @@ import { aISO } from "../utils/finanzasFormato";
  */
 const FECHA_ES_TIMESTAMP = false;
 
+function exigirEmpresaId(empresaId: string, operacion: string): string {
+  const limpio = empresaId?.trim();
+  if (!limpio) {
+    throw new Error(`Falta empresaId para ${operacion}`);
+  }
+  return limpio;
+}
+
 /** Intervalo semiabierto [inicio, fin): incluye TODO el día `hasta`. */
 function limitesFecha(desde: string, hasta: string) {
   const hastaExclusivo = sumarDias(hasta, 1);
@@ -29,7 +37,6 @@ export function obtenerRangoPeriodo(periodo: Periodo): RangoFechas {
 
   switch (periodo) {
     case "semana": {
-      // Lunes a domingo, igual que el selector de la pantalla.
       const offset = hoy.getDay() === 0 ? 6 : hoy.getDay() - 1;
       desde = new Date(
         hoy.getFullYear(),
@@ -69,6 +76,7 @@ export async function obtenerIngresos(
   desde: string,
   hasta: string,
 ) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener ingresos");
   const { inicio, fin } = limitesFecha(desde, hasta);
 
   const { data, error } = await supabase
@@ -76,7 +84,7 @@ export async function obtenerIngresos(
     .select(
       "id, concepto, monto, metodo, fecha, created_at, producto_id, clientes(nombre), catalogo_productos(nombre, categoria)",
     )
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .gte("fecha", inicio)
     .lt("fecha", fin)
     .order("created_at", { ascending: false })
@@ -84,14 +92,10 @@ export async function obtenerIngresos(
 
   if (error) throw error;
 
-  // CORRECCIÓN PROFESIONAL: Normalizamos el campo `metodo` a minúsculas
-  // para evitar fallos por mayúsculas ("QR" -> "qr") o espacios en blanco.
-  const ingresosNormalizados = (data ?? []).map((item: any) => ({
+  return (data ?? []).map((item: any) => ({
     ...item,
     metodo: item.metodo ? String(item.metodo).trim().toLowerCase() : "efectivo",
   }));
-
-  return ingresosNormalizados;
 }
 
 export async function obtenerEgresos(
@@ -99,12 +103,13 @@ export async function obtenerEgresos(
   desde: string,
   hasta: string,
 ) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener egresos");
   const { inicio, fin } = limitesFecha(desde, hasta);
 
   const { data, error } = await supabase
     .from("egresos")
     .select("id, concepto, categoria, monto, metodo, fecha, created_at")
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .gte("fecha", inicio)
     .lt("fecha", fin)
     .order("created_at", { ascending: false })
@@ -120,10 +125,12 @@ export async function obtenerEgresos(
 
 /** Saldo por cobrar: pedidos que aún no están pagados por completo. */
 export async function obtenerCobrosPendientes(empresaId: string) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener cobros pendientes");
+
   const { data, error } = await supabase
     .from("pedidos")
     .select("pago_total, pago_monto_cobrado")
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .neq("pago_estado", "pagado");
 
   if (error) throw error;
@@ -142,6 +149,7 @@ export async function obtenerIntentosImpresion(
   desde: string,
   hasta: string,
 ) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener intentos de impresión");
   const inicio = inicioDiaLocal(desde);
   const fin = inicioDiaLocal(sumarDias(hasta, 1));
 
@@ -150,7 +158,7 @@ export async function obtenerIntentosImpresion(
     .select(
       "id, gramos_planificados, gramos_reales, horas_planificadas, horas_reales, resultado, iniciado_at, finalizado_at, created_at",
     )
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .not("finalizado_at", "is", null)
     .gte("finalizado_at", inicio)
     .lt("finalizado_at", fin)
@@ -169,12 +177,13 @@ export async function obtenerRankingProductos(
   hasta: string,
   limite = 8,
 ) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener ranking de productos");
   const { inicio, fin } = limitesFecha(desde, hasta);
 
   const { data, error } = await supabase
     .from("ingresos")
     .select("monto, producto_id, catalogo_productos(nombre, categoria)")
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .not("producto_id", "is", null)
     .gte("fecha", inicio)
     .lt("fecha", fin);
@@ -215,10 +224,12 @@ export async function obtenerRankingProductos(
 // Meta mensual / configuración / inventario
 // ---------------------------------------------------------------------------
 export async function obtenerMetaMensual(empresaId: string, periodo: string) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener meta mensual");
+
   const { data, error } = await supabase
     .from("metas_financieras")
     .select("id, periodo, monto_meta")
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .eq("periodo", periodo)
     .maybeSingle();
 
@@ -227,10 +238,15 @@ export async function obtenerMetaMensual(empresaId: string, periodo: string) {
 }
 
 export async function obtenerConfiguracionEmpresa(empresaId: string) {
+  const idEmpresa = exigirEmpresaId(
+    empresaId,
+    "obtener configuración de empresa",
+  );
+
   const { data, error } = await supabase
     .from("configuracion_empresa")
     .select("*")
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .maybeSingle();
 
   if (error) throw error;
@@ -238,12 +254,14 @@ export async function obtenerConfiguracionEmpresa(empresaId: string) {
 }
 
 export async function obtenerFilamentos(empresaId: string) {
+  const idEmpresa = exigirEmpresaId(empresaId, "obtener filamentos");
+
   const { data, error } = await supabase
     .from("filamentos")
     .select(
       "id, marca, material, color, color_hex, stock_gramos, capacidad_rollo_gramos, umbral_bajo_stock",
     )
-    .eq("empresa_id", empresaId)
+    .eq("empresa_id", idEmpresa)
     .eq("activo", true)
     .order("stock_gramos", { ascending: true });
 

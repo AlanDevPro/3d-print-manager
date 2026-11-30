@@ -1,6 +1,6 @@
 // src/features/pedidos/services/pedidosService.ts
 
-import { AppState } from "react-native";
+import { AppState, AppStateStatus } from "react-native";
 import { supabase } from "../../../../supabase/client";
 import {
   EstadoPedido,
@@ -12,13 +12,6 @@ import {
 } from "../types";
 
 const BUCKET_COMPROBANTES = "empresa-assets";
-
-/**
- * Columna de cotizacion_items que guarda el nombre de la pieza.
- * Si en tu tabla se llama distinto, usa un alias de PostgREST:
- *    "nombre:descripcion"   o   "nombre:pieza"
- * El resto de la app siempre lee `nombre`.
- */
 const CAMPO_NOMBRE_ITEM = "nombre_pieza";
 
 export interface ResultadoEliminacionComprobante {
@@ -40,6 +33,18 @@ export function metodoRequiereComprobante(
   if (!metodo) return false;
   const m = metodo.toLowerCase();
   return m.includes("qr") || m.includes("transferencia");
+}
+
+function exigirId(
+  valor: string,
+  nombreCampo: string,
+  operacion: string,
+): string {
+  const limpio = valor?.trim();
+  if (!limpio) {
+    throw new Error(`Falta ${nombreCampo} para ${operacion}.`);
+  }
+  return limpio;
 }
 
 export const SELECT_PEDIDO_IMPRESION = `
@@ -95,18 +100,22 @@ export async function fetchPedidos(empresaId: string): Promise<PedidoRow[]> {
   return attachClienteRecurrente(rows);
 }
 
-/**
- * Busca un pedido individual por ID, con la misma forma (PedidoRow) y el
- * mismo orden de intentos de impresión que `fetchPedidos`.
- * Útil para deep links, notificaciones push y la ruta dinámica pedidos/[id].
- */
-export async function fetchPedidoPorId(id: string): Promise<PedidoRow | null> {
+export async function fetchPedidoPorId(
+  id: string,
+  empresaId?: string | null,
+): Promise<PedidoRow | null> {
   if (!id) return null;
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("pedidos")
     .select(SELECT_PEDIDO_COMPLETO)
-    .eq("id", id)
+    .eq("id", id);
+
+  if (empresaId) {
+    query = query.eq("empresa_id", empresaId);
+  }
+
+  const { data, error } = await query
     .order("created_at", {
       foreignTable: "pedido_impresion_intentos",
       ascending: false,
@@ -158,20 +167,17 @@ async function attachClienteRecurrente(
 }
 
 export async function fetchImpresionInfo(pedidoId: string) {
+  const idPedido = exigirId(pedidoId, "pedidoId", "consultar impresión");
   const { data, error } = await supabase
     .from("pedidos")
     .select(SELECT_PEDIDO_IMPRESION)
-    .eq("id", pedidoId)
+    .eq("id", idPedido)
     .single();
 
   if (error) throw error;
   return data;
 }
 
-/**
- * Devuelve el trabajo (pieza de este u otro pedido) que está imprimiendo
- * ahora mismo en una impresora concreta.
- */
 export async function fetchOcupanteImpresora(
   impresoraId: string,
 ): Promise<OcupanteImpresoraRow | null> {
@@ -198,22 +204,18 @@ export async function fetchOcupanteImpresora(
   return data as unknown as OcupanteImpresoraRow;
 }
 
-/**
- * Datos de contacto/pago de la empresa. Las dos consultas son independientes,
- * así que se lanzan en paralelo. Con maybeSingle(), una empresa sin fila en
- * configuracion_empresa devuelve null en lugar de lanzar error.
- */
 export async function fetchEmpresaContacto(empresaId: string) {
+  const idEmpresa = exigirId(empresaId, "empresaId", "consultar contacto");
   const [empresaRes, configRes] = await Promise.all([
     supabase
       .from("empresas")
       .select("ubicacion_url")
-      .eq("id", empresaId)
+      .eq("id", idEmpresa)
       .maybeSingle(),
     supabase
       .from("configuracion_empresa")
       .select("qr_pago_url")
-      .eq("empresa_id", empresaId)
+      .eq("empresa_id", idEmpresa)
       .maybeSingle(),
   ]);
 
@@ -227,13 +229,16 @@ export async function fetchEmpresaContacto(empresaId: string) {
 }
 
 // ─────────────────────────────────────────────
-// Impresión por pieza
+// Impresión por pieza / gestión de pedidos
 // ─────────────────────────────────────────────
 
 export async function iniciarImpresionPieza(pedidoId: string, itemId: string) {
+  const idPedido = exigirId(pedidoId, "pedidoId", "iniciar impresión");
+  const idItem = exigirId(itemId, "itemId", "iniciar impresión");
+
   const { error } = await supabase.rpc("iniciar_impresion_pieza", {
-    p_pedido_id: pedidoId,
-    p_item_id: itemId,
+    p_pedido_id: idPedido,
+    p_item_id: idItem,
   });
 
   if (error)
@@ -246,9 +251,12 @@ export async function fallarImpresionPieza(
   gramosReales: number,
   horasReales: number,
 ) {
+  const idPedido = exigirId(pedidoId, "pedidoId", "registrar fallo");
+  const idItem = exigirId(itemId, "itemId", "registrar fallo");
+
   const { error } = await supabase.rpc("fallar_impresion_pieza", {
-    p_pedido_id: pedidoId,
-    p_item_id: itemId,
+    p_pedido_id: idPedido,
+    p_item_id: idItem,
     p_gramos_reales: gramosReales,
     p_horas_reales: horasReales,
   });
@@ -263,8 +271,10 @@ export async function confirmarEntregaPedido(
   pedidoId: string,
   metodo: MetodoPago,
 ) {
+  const idPedido = exigirId(pedidoId, "pedidoId", "confirmar entrega");
+
   const { error } = await supabase.rpc("confirmar_entrega_pedido", {
-    p_pedido_id: pedidoId,
+    p_pedido_id: idPedido,
     p_metodo: metodo,
   });
 
@@ -276,10 +286,12 @@ export async function actualizarEstadoPedido(
   pedidoId: string,
   nuevoEstado: EstadoPedido,
 ): Promise<void> {
+  const idPedido = exigirId(pedidoId, "pedidoId", "actualizar estado");
+
   const { error } = await supabase
     .from("pedidos")
     .update({ estado: nuevoEstado })
-    .eq("id", pedidoId);
+    .eq("id", idPedido);
 
   if (error) throw error;
 }
@@ -287,6 +299,8 @@ export async function actualizarEstadoPedido(
 export async function registrarPagoPedido(
   input: RegistrarPagoInput,
 ): Promise<void> {
+  const idPedido = exigirId(input.pedidoId, "pedidoId", "registrar pago");
+
   if (
     typeof input.monto !== "number" ||
     isNaN(input.monto) ||
@@ -298,7 +312,7 @@ export async function registrarPagoPedido(
   }
 
   const { error } = await supabase.from("pedido_pagos").insert({
-    pedido_id: input.pedidoId,
+    pedido_id: idPedido,
     monto: input.monto,
     metodo: input.metodo,
     tipo: input.tipo,
@@ -314,11 +328,17 @@ export async function marcarPedidoComoPagado(
   saldoPendiente: number,
   metodo: MetodoPago,
 ): Promise<ResultadoVerificacionPago | void> {
+  const idPedido = exigirId(pedidoId, "pedidoId", "marcar como pagado");
   if (saldoPendiente <= 0) return;
 
   const tipo: TipoPago = "pago_final";
-  await registrarPagoPedido({ pedidoId, monto: saldoPendiente, metodo, tipo });
-  return await verificarPagoPedido(pedidoId, metodo);
+  await registrarPagoPedido({
+    pedidoId: idPedido,
+    monto: saldoPendiente,
+    metodo,
+    tipo,
+  });
+  return await verificarPagoPedido(idPedido, metodo);
 }
 
 function extraerRutaStorage(url: string): string | null {
@@ -379,15 +399,15 @@ export async function verificarPagoPedido(
   comprobanteUrl?: string | null,
   montoPersonalizado?: number,
 ): Promise<ResultadoVerificacionPago> {
-  if (!pedidoId) throw new Error("El ID del pedido es requerido.");
+  const idPedido = exigirId(pedidoId, "pedidoId", "verificar pago");
 
   const { error } = await supabase.rpc("verificar_pago_pedido", {
-    p_pedido_id: pedidoId,
+    p_pedido_id: idPedido,
     p_monto_personalizado: montoPersonalizado ?? null,
   });
 
   if (error) throw new Error(`Error al verificar el pago: ${error.message}`);
-  const comprobante = await eliminarComprobantePago(pedidoId, comprobanteUrl);
+  const comprobante = await eliminarComprobantePago(idPedido, comprobanteUrl);
   return { comprobante };
 }
 
@@ -395,10 +415,12 @@ export async function toggleChecklistItem(
   itemId: string,
   hechoActual: boolean,
 ): Promise<void> {
+  const idItem = exigirId(itemId, "itemId", "actualizar checklist");
+
   const { error } = await supabase
     .from("pedido_checklist_items")
     .update({ hecho: !hechoActual })
-    .eq("id", itemId);
+    .eq("id", idItem);
 
   if (error) throw error;
 }
@@ -407,20 +429,17 @@ export async function registrarEventoPedido(
   pedidoId: string,
   texto: string,
 ): Promise<void> {
+  const idPedido = exigirId(pedidoId, "pedidoId", "registrar evento");
+
   const { error } = await supabase
     .from("pedido_eventos")
-    .insert({ pedido_id: pedidoId, texto });
+    .insert({ pedido_id: idPedido, texto });
 
   if (error) throw error;
 }
 
-/**
- * Suscripción realtime a los cambios de pedidos de una empresa.
- *
- * `canal` identifica de forma única la suscripción. Lista y detalle deben usar
- * valores distintos (p. ej. "lista" y `detalle-${id}`); si comparten nombre,
- * cerrar uno cierra el otro.
- */
+let contadorCanalPedidos = 0;
+
 export function suscribirCambiosPedidos(
   empresaId: string,
   onChange: () => void,
@@ -430,12 +449,31 @@ export function suscribirCambiosPedidos(
 
   const filtroEmpresa = `empresa_id=eq.${empresaId}`;
   let channel: ReturnType<typeof supabase.channel> | null = null;
+  let destruido = false;
+  let operacionCola: Promise<void> = Promise.resolve();
 
-  const crearCanal = () => {
-    if (channel) supabase.removeChannel(channel);
+  const limpiarCanalActual = async () => {
+    const canalPrevio = channel;
+    channel = null;
+    if (canalPrevio) {
+      try {
+        await supabase.removeChannel(canalPrevio);
+      } catch (e) {
+        console.warn("Error al remover canal Realtime de pedidos:", e);
+      }
+    }
+  };
 
-    channel = supabase
-      .channel(`pedidos-realtime-${canal}-${empresaId}`)
+  const montarNuevoCanal = async () => {
+    await limpiarCanalActual();
+    if (destruido) return;
+
+    contadorCanalPedidos += 1;
+    const topicUnico = `pedidos-realtime-${canal}-${empresaId}-${contadorCanalPedidos}`;
+
+    // Crear instancia fresca y registrar TODOS los listeners antes de subscribe()
+    const nuevoCanal = supabase
+      .channel(topicUnico)
       .on(
         "postgres_changes",
         {
@@ -444,7 +482,9 @@ export function suscribirCambiosPedidos(
           table: "pedidos",
           filter: filtroEmpresa,
         },
-        onChange,
+        () => {
+          if (!destruido) onChange();
+        },
       )
       .on(
         "postgres_changes",
@@ -454,7 +494,9 @@ export function suscribirCambiosPedidos(
           table: "pedido_pagos",
           filter: filtroEmpresa,
         },
-        onChange,
+        () => {
+          if (!destruido) onChange();
+        },
       )
       .on(
         "postgres_changes",
@@ -464,7 +506,9 @@ export function suscribirCambiosPedidos(
           table: "pedido_checklist_items",
           filter: filtroEmpresa,
         },
-        onChange,
+        () => {
+          if (!destruido) onChange();
+        },
       )
       .on(
         "postgres_changes",
@@ -474,12 +518,16 @@ export function suscribirCambiosPedidos(
           table: "pedido_eventos",
           filter: filtroEmpresa,
         },
-        onChange,
+        () => {
+          if (!destruido) onChange();
+        },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "pedido_impresion_intentos" },
-        onChange,
+        () => {
+          if (!destruido) onChange();
+        },
       )
       .on(
         "postgres_changes",
@@ -489,30 +537,62 @@ export function suscribirCambiosPedidos(
           table: "impresoras",
           filter: filtroEmpresa,
         },
-        onChange,
-      )
-      .subscribe();
+        () => {
+          if (!destruido) onChange();
+        },
+      );
+
+    if (destruido) {
+      void supabase.removeChannel(nuevoCanal);
+      return;
+    }
+
+    channel = nuevoCanal;
+    nuevoCanal.subscribe((status) => {
+      if (destruido) return;
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.warn(`[Realtime pedidos] Estado ${status} en ${topicUnico}`);
+      }
+    });
   };
 
-  crearCanal();
+  const encolar = (tarea: () => Promise<void>) => {
+    operacionCola = operacionCola.then(tarea, tarea);
+    return operacionCola;
+  };
+
+  void encolar(montarNuevoCanal);
+
+  const handleAppStateChange = (nextAppState: AppStateStatus) => {
+    if (destruido) return;
+
+    if (nextAppState === "active") {
+      try {
+        supabase.realtime.connect();
+      } catch {
+        // Ignorar si ya está conectado
+      }
+      void encolar(async () => {
+        await montarNuevoCanal();
+        if (!destruido) onChange();
+      });
+    } else if (nextAppState === "background" || nextAppState === "inactive") {
+      void encolar(limpiarCanalActual);
+    }
+  };
 
   const appStateSubscription = AppState.addEventListener(
     "change",
-    (nextAppState) => {
-      if (nextAppState === "active") {
-        crearCanal();
-        onChange();
-      } else if (nextAppState === "background" || nextAppState === "inactive") {
-        if (channel) {
-          supabase.removeChannel(channel);
-          channel = null;
-        }
-      }
-    },
+    handleAppStateChange,
   );
 
   return () => {
+    destruido = true;
     appStateSubscription.remove();
-    if (channel) supabase.removeChannel(channel);
+    const canalPendiente = channel;
+    channel = null;
+    if (canalPendiente) {
+      void supabase.removeChannel(canalPendiente);
+    }
   };
 }

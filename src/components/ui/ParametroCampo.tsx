@@ -1,6 +1,6 @@
 // src/components/ui/ParametroCampo.tsx
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { colors, radii, spacing } from "../../constants/theme";
 
@@ -13,6 +13,32 @@ interface ParametroCampoNumeroProps {
   icon?: keyof typeof Ionicons.glyphMap;
 }
 
+function normalizarEntradaDecimal(raw: string): string {
+  // Permite dígitos, punto y coma, pero deja solo un separador decimal
+  let separadorUsado = false;
+  let resultado = "";
+
+  for (const char of raw) {
+    if (char >= "0" && char <= "9") {
+      resultado += char;
+    } else if ((char === "." || char === ",") && !separadorUsado) {
+      separadorUsado = true;
+      resultado += char;
+    }
+  }
+
+  return resultado;
+}
+
+function parsearNumeroDecimal(texto: string): number {
+  const normalizado = texto.replace(",", ".");
+  if (!normalizado || normalizado === ".") {
+    return 0;
+  }
+  const parsed = parseFloat(normalizado);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
 export function ParametroCampoNumero({
   label,
   value,
@@ -21,6 +47,42 @@ export function ParametroCampoNumero({
   keyboardType = "decimal-pad",
   icon,
 }: ParametroCampoNumeroProps) {
+  const [textoInterno, setTextoInterno] = useState<string>(() =>
+    value === 0 ? "" : String(value),
+  );
+  const [editando, setEditando] = useState(false);
+
+  useEffect(() => {
+    if (!editando) {
+      const actualParseado = parsearNumeroDecimal(textoInterno);
+      if (actualParseado !== value) {
+        setTextoInterno(value === 0 ? "" : String(value));
+      }
+    }
+  }, [value, editando, textoInterno]);
+
+  const handleChangeText = (raw: string) => {
+    const limpio = normalizarEntradaDecimal(raw);
+    setTextoInterno(limpio);
+
+    // Evita sobrescribir mientras el usuario termina de escribir un decimal (ej: "1.", "1,", "1.10")
+    const terminaEnSeparador = limpio.endsWith(".") || limpio.endsWith(",");
+    const tieneCeroDecimalPendiente = /\.[0-9]*0$/.test(
+      limpio.replace(",", "."),
+    );
+
+    if (!terminaEnSeparador && !tieneCeroDecimalPendiente) {
+      onChange(parsearNumeroDecimal(limpio));
+    }
+  };
+
+  const handleBlur = () => {
+    setEditando(false);
+    const numeroFinal = parsearNumeroDecimal(textoInterno);
+    setTextoInterno(numeroFinal === 0 ? "" : String(numeroFinal));
+    onChange(numeroFinal);
+  };
+
   return (
     <View style={styles.fila}>
       {label ? (
@@ -32,12 +94,12 @@ export function ParametroCampoNumero({
       <View style={styles.inputWrap}>
         <TextInput
           style={styles.input}
-          value={String(value)}
-          onChangeText={(texto) => {
-            const limpio = texto.replace(",", ".").replace(/[^0-9.]/g, "");
-            onChange(limpio === "" ? 0 : Number(limpio));
-          }}
+          value={textoInterno}
+          onFocus={() => setEditando(true)}
+          onBlur={handleBlur}
+          onChangeText={handleChangeText}
           keyboardType={keyboardType}
+          placeholder="0"
           placeholderTextColor={colors.textMuted}
         />
         {sufijo ? <Text style={styles.sufijo}>{sufijo}</Text> : null}

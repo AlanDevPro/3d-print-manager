@@ -54,9 +54,15 @@ export function useNotificaciones() {
         prev.some((n) => n.id === nueva.id) ? prev : [nueva, ...prev],
       );
 
-      Notifications.scheduleNotificationAsync({
-        content: { title: nueva.titulo, body: nueva.cuerpo, data: nueva.data },
+      void Notifications.scheduleNotificationAsync({
+        content: {
+          title: nueva.titulo,
+          body: nueva.cuerpo,
+          data: nueva.data,
+        },
         trigger: null,
+      }).catch((err) => {
+        console.warn("[notificaciones] error al programar local:", err);
       });
     });
 

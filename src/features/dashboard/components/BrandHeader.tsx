@@ -1,7 +1,10 @@
+import { HeaderIconButton } from "@/components/ui/HeaderIconButton";
+import type { AppTheme } from "@/components/ui/types";
+import { ALPHA, conAlpha } from "@/constants/uiTokens";
 import { useAuth } from "@/context/AuthContext";
 import { useConfiguracionTaller } from "@/context/ConfiguracionTallerContext";
 import { useEmpresaActual } from "@/context/EmpresaContext";
-import { useNotificaciones } from "@/features/notificaciones/hooks/useNotificaciones"; // 👈 Importamos tu hook modularizado
+import { useNotificaciones } from "@/features/notificaciones/hooks/useNotificaciones";
 import { ParametrosDrawer } from "@/features/parametros/components/ParametrosDrawer";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -9,297 +12,152 @@ import React, { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 type Props = {
-  theme: any;
+  theme: AppTheme;
   nombre: string;
   onPressNotificaciones?: () => void;
 };
 
 export function BrandHeader({ theme, nombre, onPressNotificaciones }: Props) {
   const router = useRouter();
-
-  // 1. Datos de sesión y usuario activo
   const { profile } = useAuth();
-
-  // 2. Datos de la empresa activa
   const { empresa } = useEmpresaActual();
-  const empresaId = empresa?.id ?? null;
-
-  // 3. Estado y contexto para el Drawer de Parámetros
   const { cargando: cargandoTaller, actualizarParametrosLocal } =
     useConfiguracionTaller();
+  const { noLeidas } = useNotificaciones();
   const [drawerVisible, setDrawerVisible] = useState(false);
 
-  // 🔔 4. Obtenemos las notificaciones no leídas de forma reactiva con tu hook
-  const { noLeidas } = useNotificaciones();
-
-  // Mapeos de imágenes e identidades
   const logoUri = empresa?.logoUrl || undefined;
   const nombreTaller = empresa?.nombreComercial || "Mi Taller 3D";
   const direccionTaller = empresa?.direccionFiscal;
   const avatarUri = profile?.avatar_url || undefined;
 
-  const handlePressNotificaciones = () => {
-    if (onPressNotificaciones) {
-      onPressNotificaciones();
-    } else {
-      router.push("/notificaciones" as any); // Ajusta la ruta según la ubicación de tu pantalla de notificaciones
-    }
-  };
+  const abrirNotificaciones = () =>
+    onPressNotificaciones
+      ? onPressNotificaciones()
+      : router.push("/notificaciones" as any);
 
   return (
     <View style={styles.container}>
-      {/* ── Fila 1 y 2 combinadas: Logo grande + Nombre/Dirección | Iconos centrados a la derecha ── */}
-      <View style={styles.mainHeaderRow}>
-        {/* [ 🏢 Logo Grande + (Nombre en 1ra fila y Dirección en 2da fila) ] */}
+      <View style={styles.fila}>
         <Pressable
-          style={styles.brandZone}
+          style={styles.marca}
           onPress={() => router.push("/empresa")}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Ir al perfil de la empresa"
         >
           {logoUri ? (
-            <Image source={{ uri: logoUri }} style={styles.logoImgGrande} />
+            <Image source={{ uri: logoUri }} style={styles.logo} />
           ) : (
             <View
               style={[
-                styles.logoFallbackGrande,
-                { backgroundColor: theme.primary + "1A" },
+                styles.logo,
+                styles.logoFallback,
+                { backgroundColor: conAlpha(theme.primary, ALPHA.suave) },
               ]}
             >
               <Ionicons name="business" size={24} color={theme.primary} />
             </View>
           )}
-
-          <View style={styles.brandTextContainer}>
+          <View style={styles.marcaTextos}>
             <Text
               style={[styles.nombreTaller, { color: theme.textPrimary }]}
               numberOfLines={1}
             >
               {nombreTaller}
             </Text>
-            <Text
-              style={[styles.direccionTaller, { color: theme.textSecondary }]}
-              numberOfLines={1}
-            >
-              {direccionTaller}
-            </Text>
+            {!!direccionTaller && (
+              <Text
+                style={[styles.direccion, { color: theme.textSecondary }]}
+                numberOfLines={1}
+              >
+                {direccionTaller}
+              </Text>
+            )}
           </View>
         </Pressable>
 
-        {/* [ 🔘 Acciones Derecha: Notificaciones | Parámetros | Perfil (Cuadrados y centrados) ] */}
-        <View style={styles.rightZone}>
-          {/* 🔔 Notificaciones */}
-          <Pressable
-            style={[
-              styles.iconButtonSquare,
-              {
-                backgroundColor: theme.bgSecondary || theme.bgPrimary,
-                borderColor: theme.border,
-              },
-            ]}
-            onPress={handlePressNotificaciones}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Ver notificaciones"
-          >
-            <Ionicons
-              name="notifications-outline"
-              size={17}
-              color={theme.textPrimary}
-            />
-            {noLeidas > 0 && (
-              <View style={styles.badgeContainer}>
-                <Text style={styles.badgeText}>
-                  {noLeidas > 9 ? "9+" : noLeidas}
-                </Text>
-              </View>
-            )}
-          </Pressable>
-
-          {/* ⚙️ Parámetros */}
-          <Pressable
-            style={[
-              styles.iconButtonSquare,
-              {
-                backgroundColor: theme.bgSecondary || theme.bgPrimary,
-                borderColor: theme.border,
-              },
-              cargandoTaller && styles.iconButtonDeshabilitado,
-            ]}
+        <View style={styles.acciones}>
+          <HeaderIconButton
+            theme={theme}
+            icono="notifications-outline"
+            badge={noLeidas}
+            onPress={abrirNotificaciones}
+            accesibilidad="Ver notificaciones"
+          />
+          <HeaderIconButton
+            theme={theme}
+            icono="settings-outline"
+            deshabilitado={cargandoTaller}
             onPress={() => setDrawerVisible(true)}
-            disabled={cargandoTaller}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir parámetros de cotización"
-          >
-            <Ionicons
-              name="settings-outline"
-              size={17}
-              color={theme.textPrimary}
-            />
-          </Pressable>
-
-          {/* 👤 Foto de Perfil */}
-          <Pressable
-            style={[
-              styles.iconButtonSquare,
-              {
-                backgroundColor: theme.bgSecondary || theme.bgPrimary,
-                borderColor: theme.border,
-              },
-            ]}
+            accesibilidad="Abrir parámetros de cotización"
+          />
+          <HeaderIconButton
+            theme={theme}
             onPress={() => router.push("/cuenta")}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Ir a mi cuenta"
+            accesibilidad="Ir a mi cuenta"
           >
             {avatarUri ? (
-              <Image
-                source={{ uri: avatarUri }}
-                style={styles.avatarImgSquare}
-              />
+              <Image source={{ uri: avatarUri }} style={styles.avatar} />
             ) : (
-              <View
-                style={[
-                  styles.avatarFallbackSquare,
-                  { backgroundColor: theme.border },
-                ]}
-              >
-                <Ionicons
-                  name="person"
-                  size={14}
-                  color={theme.textSecondary || theme.textPrimary}
-                />
+              <View style={[styles.avatar, { backgroundColor: theme.border }]}>
+                <Ionicons name="person" size={14} color={theme.textSecondary} />
               </View>
             )}
-          </Pressable>
+          </HeaderIconButton>
         </View>
       </View>
 
-      {/* ── Fila 3: Mensaje de Bienvenida ── */}
-      <View style={styles.welcomeSection}>
+      <View>
         <Text style={[styles.saludo, { color: theme.textSecondary }]}>
           ¡Bienvenido de nuevo!
         </Text>
-        <Text style={[styles.title, { color: theme.textPrimary }]}>
+        <Text style={[styles.titulo, { color: theme.textPrimary }]}>
           {nombre} 👋
+        </Text>
+        <Text style={[styles.descripcion, { color: theme.textSecondary }]}>
+          Resumen de tu taller: cotizaciones, ingresos y estado de producción.
         </Text>
       </View>
 
-      {/* Drawer de Configuración de Parámetros */}
       <ParametrosDrawer
         visible={drawerVisible}
         onClose={() => setDrawerVisible(false)}
-        empresaId={empresaId}
-        onSave={(nuevos) => {
-          actualizarParametrosLocal(nuevos);
-        }}
+        empresaId={empresa?.id ?? null}
+        onSave={(nuevos) => actualizarParametrosLocal(nuevos)}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 16,
-  },
-  mainHeaderRow: {
+  container: { gap: 16 },
+  fila: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  brandZone: {
+  marca: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    flexShrink: 1,
     flex: 1,
     marginRight: 12,
   },
-  logoImgGrande: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-  },
-  logoFallbackGrande: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandTextContainer: {
-    flex: 1,
-    justifyContent: "center",
-    gap: 2,
-  },
-  nombreTaller: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  direccionTaller: {
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  rightZone: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  iconButtonSquare: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    position: "relative", // Necesario para que el badge absoluto se ancle correctamente al botón
-  },
-  badgeContainer: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    backgroundColor: "#EF4444", // Rojo alerta claro
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-  },
-  badgeText: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "bold",
-  },
-  iconButtonDeshabilitado: {
-    opacity: 0.4,
-  },
-  avatarImgSquare: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-  },
-  avatarFallbackSquare: {
+  logo: { width: 44, height: 44, borderRadius: 10 },
+  logoFallback: { alignItems: "center", justifyContent: "center" },
+  marcaTextos: { flex: 1, gap: 2 },
+  nombreTaller: { fontSize: 16, fontWeight: "800" },
+  direccion: { fontSize: 12, fontWeight: "500" },
+  acciones: { flexDirection: "row", alignItems: "center", gap: 8 },
+  avatar: {
     width: 22,
     height: 22,
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
-  welcomeSection: {
-    marginTop: 2,
-  },
-  saludo: {
-    fontSize: 13,
-    fontWeight: "500",
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "800",
-    marginTop: 2,
-  },
+  saludo: { fontSize: 13, fontWeight: "500" },
+  titulo: { fontSize: 24, fontWeight: "800", marginTop: 2 },
+  descripcion: { fontSize: 12, marginTop: 4, lineHeight: 16 },
 });

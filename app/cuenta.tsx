@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import React from "react";
 import {
   KeyboardAvoidingView,
@@ -7,6 +7,10 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { ChangePasswordModal } from "@/components/forms/ChangePasswordModal";
 import { CardGroup } from "@/components/ui/CardGroup";
@@ -26,6 +30,8 @@ import { useTheme } from "@/hooks/useTheme";
 
 export default function CuentaScreen() {
   const { theme, isDark } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const cuenta = useCuentaInfo();
   const avatar = useAvatarPerfil(cuenta);
@@ -33,16 +39,27 @@ export default function CuentaScreen() {
   const password = useCambiarPassword();
   const sesion = useCerrarSesion();
 
+  const volverAlDashboard = () => {
+    router.replace("/(tabs)" as any);
+  };
+
+  const topSpacing = Math.max(insets.top > 0 ? 8 : 12, 12);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View style={[styles.root, { backgroundColor: theme.bgPrimary }]}>
-        <View style={styles.headerWrapper}>
+      <SafeAreaView
+        style={[styles.root, { backgroundColor: theme.bgPrimary }]}
+        edges={["top"]}
+      >
+        <View style={[styles.headerWrapper, { paddingTop: topSpacing }]}>
           <ScreenHeader
+            theme={theme}
+            icono="person-circle-outline"
             titulo="Mi Cuenta"
-            subtitulo="Perfil y preferencias"
-            safeArea
+            descripcion="Perfil, seguridad y preferencias de tu cuenta."
+            onBack={volverAlDashboard}
           />
         </View>
 
@@ -117,7 +134,7 @@ export default function CuentaScreen() {
           onEliminar={avatar.eliminarFoto}
           onCerrar={avatar.cerrarSheet}
         />
-      </View>
+      </SafeAreaView>
 
       <ChangePasswordModal
         visible={password.visible}
@@ -135,6 +152,6 @@ export default function CuentaScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  headerWrapper: { paddingHorizontal: 16 },
-  content: { padding: 16, gap: 20, paddingBottom: 40 },
+  headerWrapper: { paddingHorizontal: 16, paddingBottom: 8 },
+  content: { paddingHorizontal: 16, paddingTop: 8, gap: 20, paddingBottom: 40 },
 });

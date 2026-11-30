@@ -1,3 +1,4 @@
+//src/features/empresa/services/logoService.ts
 import { decode } from "base64-arraybuffer";
 import { supabase } from "../../../../supabase/client";
 // API legacy para compatibilidad con Expo SDK 54+

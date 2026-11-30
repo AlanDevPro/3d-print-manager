@@ -54,6 +54,17 @@ function ordenarItems(items: CotizacionItemRow[]): CotizacionItemRow[] {
   );
 }
 
+function obtenerNombreItem(item: CotizacionItemRow, index: number): string {
+  const raw = item as unknown as Record<string, unknown>;
+  const candidato =
+    typeof raw.nombre_pieza === "string"
+      ? raw.nombre_pieza
+      : typeof raw.nombre === "string"
+        ? raw.nombre
+        : "";
+  return candidato.trim() || `Pieza ${index + 1}`;
+}
+
 function construirPiezas(row: PedidoRow): PiezaImpresion[] {
   const items = ordenarItems(row.cotizaciones?.cotizacion_items ?? []);
   const intentos = row.pedido_impresion_intentos ?? [];
@@ -91,7 +102,7 @@ function construirPiezas(row: PedidoRow): PiezaImpresion[] {
 
     return {
       itemId: item.id,
-      nombre: item.nombre_pieza?.trim() || `Pieza ${index + 1}`,
+      nombre: obtenerNombreItem(item, index),
       unidades: Number(item.cantidad) || 1,
       // peso_gramos / tiempo_impresion_horas YA son el total del lote
       gramosTotales:

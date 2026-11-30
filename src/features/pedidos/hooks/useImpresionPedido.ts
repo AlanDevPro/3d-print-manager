@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+//src/features/pedidos/hooks/useImpresionPedido.ts
+import { useEmpresaActual } from "@/context/EmpresaContext";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
+import { supabase } from "../../../../supabase/client";
 import {
-  fallarImpresionPedido,
-  fetchPedidoActivoPorImpresora,
-  iniciarImpresionPedido,
+  fallarImpresionPieza,
+  iniciarImpresionPieza,
 } from "../services/pedidosService";
 import { Pedido } from "../types";
 
@@ -20,6 +23,7 @@ export interface InfoPedidoOcupante {
 }
 
 interface UseImpresionPedidoResult {
+  puedeGestionarImpresion: boolean;
   progreso: number;
   gramosActuales: number;
   horasActuales: number;
@@ -35,6 +39,7 @@ export function useImpresionPedido(
   pedido: Pedido | null,
   onCambio: () => Promise<void>,
 ): UseImpresionPedidoResult {
+  const { empresaId, rol } = useEmpresaActual();
   const [progreso, setProgreso] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [pedidoOcupante, setPedidoOcupante] =
@@ -43,6 +48,11 @@ export function useImpresionPedido(
   const [overrideImprimiendo, setOverrideImprimiendo] = useState<
     boolean | null
   >(null);
+
+  const puedeGestionarImpresion = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
 
   const impresion = pedido?.impresion;
   const inicio = impresion?.fechaInicioImpresion;
@@ -71,34 +81,34 @@ export function useImpresionPedido(
 
     const cargarOcupante = async () => {
       try {
-        const row = await fetchPedidoActivoPorImpresora(impresoraId);
-        if (!row || !isMounted) return;
+        const { data: row, error } = await supabase
+          .from("pedidos")
+          .select(
+            "id, pieza_descripcion, fecha_inicio_impresion, impresoras(modelo), cotizaciones(cotizacion_items(peso_gramos, tiempo_impresion_horas, filamentos(material, color), impresoras(modelo)))",
+          )
+          .eq("impresora_id", impresoraId)
+          .eq("estado", "en_impresion")
+          .neq("id", pedido?.id ?? "")
+          .order("fecha_inicio_impresion", { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-        const pieza = row.pieza_descripcion || "Pieza sin nombre";
-        const itemCot = row.cotizaciones?.cotizacion_items?.[0];
-        const intentoActivo = row.pedido_impresion_intentos?.[0];
+        if (error || !row || !isMounted) return;
 
-        const filamentoMaterial =
-          intentoActivo?.filamentos?.material ??
-          itemCot?.filamentos?.material ??
-          null;
-        const filamentoColor =
-          intentoActivo?.filamentos?.color ??
-          itemCot?.filamentos?.color ??
-          null;
-        const gramosTotales =
-          intentoActivo?.gramos_planificados ?? itemCot?.peso_gramos ?? 0;
-        const horasTotales =
-          intentoActivo?.horas_planificadas ??
-          itemCot?.tiempo_impresion_horas ??
-          0;
+        const r = row as any;
+        const pieza = r.pieza_descripcion || "Pieza sin nombre";
+        const itemCot = r.cotizaciones?.cotizacion_items?.[0];
+
+        const filamentoMaterial = itemCot?.filamentos?.material ?? null;
+        const filamentoColor = itemCot?.filamentos?.color ?? null;
+        const gramosTotales = Number(itemCot?.peso_gramos ?? 0);
+        const horasTotales = Number(itemCot?.tiempo_impresion_horas ?? 0);
         const impresoraNombre =
-          intentoActivo?.impresoras?.modelo ??
+          r.impresoras?.modelo ??
           itemCot?.impresoras?.modelo ??
           impresion?.impresoraNombre ??
           "Impresora";
-        const inicioImpresion =
-          row.fecha_inicio_impresion || intentoActivo?.iniciado_at;
+        const inicioImpresion = r.fecha_inicio_impresion;
 
         let prog = 0;
         if (inicioImpresion && horasTotales > 0) {
@@ -130,16 +140,17 @@ export function useImpresionPedido(
       isMounted = false;
       clearInterval(interval);
     };
-  }, [impresoraOcupadaPorOtro, impresoraId, impresion?.impresoraNombre]);
+  }, [
+    impresoraOcupadaPorOtro,
+    impresoraId,
+    impresion?.impresoraNombre,
+    pedido?.id,
+  ]);
 
   useEffect(() => {
     setOverrideImprimiendo(null);
   }, [inicio, pedido?.estado]);
 
-  // ⚠️ Este efecto YA NO finaliza nada. Es puramente visual: calcula
-  // el % de avance para la barra de progreso en pantalla. La finalización
-  // real ocurre en el servidor vía pg_cron (verificar_impresiones_vencidas),
-  // así que el estado del pedido llega solo por Realtime, sin acción del cliente.
   useEffect(() => {
     if (!imprimiendo || !inicio || horasPlanificadas <= 0) {
       setProgreso(0);
@@ -160,11 +171,33 @@ export function useImpresionPedido(
     return () => clearInterval(interval);
   }, [imprimiendo, inicio, horasPlanificadas]);
 
+  const obtenerItemId = useCallback((): string => {
+    const intentoRaw = impresion?.intentoActual as
+      | Record<string, unknown>
+      | undefined;
+    const pedidoRaw = pedido as unknown as Record<string, unknown> | null;
+    const val =
+      intentoRaw?.cotizacionItemId ??
+      intentoRaw?.cotizacion_item_id ??
+      pedidoRaw?.cotizacionItemId ??
+      pedidoRaw?.cotizacion_item_id ??
+      "";
+    return typeof val === "string" ? val : "";
+  }, [impresion, pedido]);
+
   const iniciar = useCallback(async () => {
     if (!pedido || cargando) return;
+    if (!puedeGestionarImpresion) {
+      Alert.alert(
+        "Acceso restringido",
+        "Solo propietarios y empleados activos de la empresa pueden iniciar impresiones.",
+      );
+      return;
+    }
+    const itemId = obtenerItemId();
     try {
       setCargando(true);
-      await iniciarImpresionPedido(pedido.id);
+      await iniciarImpresionPieza(pedido.id, itemId);
       setOverrideImprimiendo(true);
       await onCambio();
       Alert.alert("Impresión iniciada", "Se inició nuevamente la impresión.");
@@ -173,13 +206,21 @@ export function useImpresionPedido(
     } finally {
       setCargando(false);
     }
-  }, [pedido, onCambio, cargando]);
+  }, [pedido, obtenerItemId, onCambio, cargando, puedeGestionarImpresion]);
 
   const marcarFallida = useCallback(async () => {
     if (!pedido || cargando || !imprimiendo) return;
+    if (!puedeGestionarImpresion) {
+      Alert.alert(
+        "Acceso restringido",
+        "Solo propietarios y empleados activos de la empresa pueden registrar fallos de impresión.",
+      );
+      return;
+    }
 
     const gramosReales = Math.round(gramosPlanificados * progreso * 100) / 100;
     const horasReales = Math.round(horasPlanificadas * progreso * 100) / 100;
+    const itemId = obtenerItemId();
 
     Alert.alert(
       "Confirmar fallo de impresión",
@@ -192,7 +233,12 @@ export function useImpresionPedido(
           onPress: async () => {
             try {
               setCargando(true);
-              await fallarImpresionPedido(pedido.id, gramosReales, horasReales);
+              await fallarImpresionPieza(
+                pedido.id,
+                itemId,
+                gramosReales,
+                horasReales,
+              );
               setOverrideImprimiendo(false);
               await onCambio();
               Alert.alert(
@@ -213,17 +259,20 @@ export function useImpresionPedido(
     );
   }, [
     pedido,
+    obtenerItemId,
     progreso,
     gramosPlanificados,
     horasPlanificadas,
     onCambio,
     cargando,
     imprimiendo,
+    puedeGestionarImpresion,
   ]);
 
   const progresoEfectivo = imprimiendo ? progreso : 0;
 
   return {
+    puedeGestionarImpresion,
     progreso: progresoEfectivo,
     gramosActuales: Math.round(gramosPlanificados * progresoEfectivo * 10) / 10,
     horasActuales: Math.round(horasPlanificadas * progresoEfectivo * 100) / 100,

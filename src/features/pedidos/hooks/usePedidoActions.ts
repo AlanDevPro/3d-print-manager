@@ -1,6 +1,8 @@
 // src/features/pedidos/hooks/usePedidoActions.ts
+import { useEmpresaActual } from "@/context/EmpresaContext";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
 import * as Linking from "expo-linking";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert } from "react-native";
 import { estadoConfig } from "../constants";
 import {
@@ -15,16 +17,40 @@ import { EstadoPago, EstadoPedido, MetodoPago, Pedido } from "../types";
 export function usePedidoActions(
   actualizarPedidoLocal: (id: string, cambios: Partial<Pedido>) => void,
   recargar: () => Promise<void>,
-  // Callback opcional invocado cuando un pago se verifica con éxito.
-  // Permite que la pantalla dueña del filtro/modal reaccione (cerrar el
-  // detalle y filtrar por "en_impresion") sin acoplar este hook a esa UI.
   onPagoVerificado?: (pedido: Pedido) => void,
 ) {
+  const { empresaId, rol } = useEmpresaActual();
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
   const [cargandoConfirmacion, setCargandoConfirmacion] = useState(false);
 
+  const puedeGestionarPedidos = useMemo(
+    () => Boolean(empresaId && esRolStaffEmpresa(rol)),
+    [empresaId, rol],
+  );
+
+  const exigirPermisoStaff = useCallback(
+    (accion: string, mostrarAlerta = true): boolean => {
+      if (!empresaId) {
+        const msg = `No hay una empresa activa para ${accion}.`;
+        setErrorAccion(msg);
+        if (mostrarAlerta) Alert.alert("Sin empresa activa", msg);
+        return false;
+      }
+      if (!esRolStaffEmpresa(rol)) {
+        const msg = `Solo propietarios y empleados activos de la empresa pueden ${accion}.`;
+        setErrorAccion(msg);
+        if (mostrarAlerta) Alert.alert("Acceso restringido", msg);
+        return false;
+      }
+      return true;
+    },
+    [empresaId, rol],
+  );
+
   const cambiarEstado = useCallback(
     async (pedido: Pedido, nuevoEstado: EstadoPedido) => {
+      if (!exigirPermisoStaff("cambiar el estado del pedido")) return;
+
       const estadoAnterior = pedido.estado;
       actualizarPedidoLocal(pedido.id, { estado: nuevoEstado });
       try {
@@ -40,11 +66,13 @@ export function usePedidoActions(
         );
       }
     },
-    [actualizarPedidoLocal, recargar],
+    [exigirPermisoStaff, actualizarPedidoLocal, recargar],
   );
 
   const marcarComoPagado = useCallback(
     async (pedido: Pedido, metodo: MetodoPago = "efectivo") => {
+      if (!exigirPermisoStaff("registrar pagos")) return;
+
       const saldo = pedido.pago.total - pedido.pago.montoCobrado;
       if (saldo <= 0) return;
       actualizarPedidoLocal(pedido.id, {
@@ -63,15 +91,14 @@ export function usePedidoActions(
         setErrorAccion("No se pudo registrar el pago.");
       }
     },
-    [actualizarPedidoLocal, recargar],
+    [exigirPermisoStaff, actualizarPedidoLocal, recargar],
   );
 
   const confirmarVerificacionPago = useCallback(
     async (pedido: Pedido, montoPersonalizado?: number) => {
+      if (!exigirPermisoStaff("verificar pagos")) return;
       if (pedido.pago.verificado) return;
 
-      // ── Validación previa: no se puede verificar sin comprobante cuando
-      //    el método de pago lo requiere. No se toca la BD si esto falla. ──
       if (
         metodoRequiereComprobante(pedido.pago.metodo) &&
         !pedido.pago.comprobanteUrl
@@ -98,7 +125,6 @@ export function usePedidoActions(
       const checklistAnterior = pedido.envio.checklist;
       const comprobanteUrlAEliminar = pedido.pago.comprobanteUrl;
 
-      // 🟢 Ramifica según el tipo real del pago que se está verificando
       const esPagoTotal = pedido.pago.tipo === "pago_final";
       const montoOptimista =
         montoPersonalizado ??
@@ -120,9 +146,6 @@ export function usePedidoActions(
           verificado: true,
           estado: estadoPagoOptimista,
           montoCobrado: montoOptimista,
-          // Ojo: esto es optimista. Si la eliminación real falla, más abajo
-          // no revertimos este campo porque el pago SÍ queda verificado;
-          // solo avisamos que el comprobante quedó pendiente de limpiar a mano.
           comprobanteUrl: null,
         },
         envio: {
@@ -148,11 +171,6 @@ export function usePedidoActions(
 
         const { comprobante } = resultado;
 
-        // El éxito "normal" ya se comunica con el banner inline en
-        // PagoSeccion, así que aquí solo alertamos cuando hay algo que el
-        // usuario deba revisar manualmente (el comprobante no se pudo
-        // eliminar). Duplicar el aviso con un Alert nativo en el caso
-        // exitoso solo interrumpe el cierre automático del modal.
         if (
           comprobante.intentoEliminacion &&
           !(comprobante.eliminadoDeStorage && comprobante.eliminadoDeBD)
@@ -188,11 +206,13 @@ export function usePedidoActions(
         setCargandoConfirmacion(false);
       }
     },
-    [actualizarPedidoLocal, recargar, onPagoVerificado],
+    [exigirPermisoStaff, actualizarPedidoLocal, recargar, onPagoVerificado],
   );
 
   const toggleChecklist = useCallback(
     async (pedido: Pedido, itemId: string) => {
+      if (!exigirPermisoStaff("actualizar el checklist")) return;
+
       const checklistAnterior = pedido.envio.checklist;
       const item = checklistAnterior.find((c) => c.id === itemId);
       if (!item) return;
@@ -214,7 +234,7 @@ export function usePedidoActions(
         setErrorAccion("No se pudo actualizar el checklist.");
       }
     },
-    [actualizarPedidoLocal],
+    [exigirPermisoStaff, actualizarPedidoLocal],
   );
 
   const abrirWhatsapp = useCallback((pedido: Pedido, mensaje: string) => {
@@ -229,6 +249,7 @@ export function usePedidoActions(
   }, []);
 
   return {
+    puedeGestionarPedidos,
     errorAccion,
     cargandoConfirmacion,
     cambiarEstado,

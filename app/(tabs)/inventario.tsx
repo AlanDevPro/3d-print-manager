@@ -1,4 +1,4 @@
-//src/app/(tabs)/inventario.tsx
+// src/app/(tabs)/inventario.tsx
 import {
   DetalleFilamentoModal,
   DetalleImpresoraModal,
@@ -220,14 +220,11 @@ export default function InventarioScreen() {
         totalImpresoras={impresoras.length}
         filamentosBajoStock={filamentosBajoStock}
         impresorasLista={impresoras}
-        // Handlers de apertura de modales de creación
         onAgregarFilamento={() => setFormFilamentoVisible(true)}
         onAgregarImpresora={() => setFormImpresoraVisible(true)}
         onAgregarPieza={() => setFormPiezaVisible(true)}
-        // Handlers de alertas
         onSelectFilamento={(filamento) => setFilamentoActivo(filamento)}
         onSelectImpresora={(impresora) => setImpresoraActiva(impresora)}
-        // Búsqueda y Filtros de Filamentos e Impresoras
         busqueda={busqueda}
         onCambiarBusqueda={setBusqueda}
         filtroTipo={filtroTipo}
@@ -242,7 +239,6 @@ export default function InventarioScreen() {
         filtroModeloImpresora={filtroModeloImpresora}
         onCambiarFiltroModeloImpresora={setFiltroModeloImpresora}
         modelosImpresoraDisponibles={modelosImpresoraDisponibles}
-        // Búsqueda y Filtros de Piezas
         busquedaPiezas={busquedaPiezas}
         onCambiarBusquedaPiezas={setBusquedaPiezas}
         filtroEstadoPieza={filtroEstadoPieza}
@@ -251,7 +247,6 @@ export default function InventarioScreen() {
         onCambiarFiltroStockPieza={setFiltroStockPieza}
       />
 
-      {/* Pestaña: Filamentos */}
       {tab === "filamentos" && (
         <FlatList
           key="grid-filamentos-2col"
@@ -277,7 +272,6 @@ export default function InventarioScreen() {
         />
       )}
 
-      {/* Pestaña: Piezas en Stock */}
       {tab === "piezas" && (
         <FlatList
           key="grid-piezas-2col"
@@ -305,7 +299,6 @@ export default function InventarioScreen() {
         />
       )}
 
-      {/* Pestaña: Impresoras */}
       {tab === "impresoras" && (
         <FlatList
           key="grid-impresoras-2col"
@@ -333,7 +326,6 @@ export default function InventarioScreen() {
         />
       )}
 
-      {/* Modales de detalle */}
       <DetalleFilamentoModal
         filamento={filamentoActivo}
         theme={theme}
@@ -357,7 +349,6 @@ export default function InventarioScreen() {
         }}
       />
 
-      {/* Formularios de creación */}
       <FormularioFilamento
         visible={formFilamentoVisible}
         theme={theme}
@@ -419,7 +410,7 @@ export default function InventarioScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   centrado: { alignItems: "center", justifyContent: "center" },
-  listContent: { padding: 16, gap: 12 },
+  listContent: { paddingVertical: 16, gap: 12 },
   columnWrapper: {
     justifyContent: "space-between",
     gap: 12,

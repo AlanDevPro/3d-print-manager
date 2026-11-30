@@ -1,7 +1,8 @@
 // src/app/(tabs)/cotizar.tsx
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -9,8 +10,11 @@ import {
   Text,
   View,
 } from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
-import { useClientes } from "@/features/clientes/hooks/useClientes";
 import { CotizacionResumenCard } from "@/features/cotizacion/components/CotizacionResumenCard";
 import { EnviarWhatsappButton } from "@/features/cotizacion/components/EnviarWhatsappButton";
 import { CotizacionForm } from "@/features/cotizacion/components/forms/CotizacionForm";
@@ -24,19 +28,27 @@ import { useTheme } from "@/hooks/useTheme";
 
 export default function CotizarScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const cotizacion = useCotizacion();
-  const { guardarCliente, recargar: recargarClientes } = useClientes();
+  const { guardarCliente, recargarTaller, recargarClientes } = cotizacion;
 
   const [esPersonalizado, setEsPersonalizado] = useState<boolean>(
     () => Number(cotizacion.form.precio_personalizacion) > 0,
   );
 
+  // La primera carga ya la hace el hook al montar; aquí solo refrescamos
+  // cuando la pestaña vuelve a recibir foco.
+  const primerFocoRef = useRef(true);
   useFocusEffect(
     useCallback(() => {
-      cotizacion.recargarTaller?.();
-      recargarClientes?.();
-    }, [cotizacion.recargarTaller, recargarClientes]),
+      if (primerFocoRef.current) {
+        primerFocoRef.current = false;
+        return;
+      }
+      recargarTaller();
+      recargarClientes();
+    }, [recargarTaller, recargarClientes]),
   );
 
   const filamentosList = cotizacion.filamentos as unknown as Filamento[];
@@ -46,7 +58,6 @@ export default function CotizarScreen() {
   const validacion = useValidacionSecuencial({
     form: cotizacion.form,
     piezas: cotizacion.piezas,
-    materiales: filamentosList as any,
     impresoras: impresorasList as any,
     reglasMargen: (cotizacion.reglasMargen ?? []) as any,
     esPersonalizado,
@@ -105,143 +116,164 @@ export default function CotizarScreen() {
         ? "Completa el nombre y el teléfono del cliente."
         : undefined;
 
-  return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.bgPrimary }]}
-      contentContainerStyle={styles.contentContainer}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      <CotizacionForm
-        form={cotizacion.form}
-        updateField={cotizacion.updateField}
-        piezas={cotizacion.piezas}
-        piezaActivaId={cotizacion.piezaActivaId}
-        updatePiezaField={cotizacion.updatePiezaField}
-        // 🛠️ Funciones y estados del historial conectados correctamente:
-        agregarPiezaNueva={cotizacion.agregarPiezaNueva}
-        agregarPiezaDesdeHistorial={cotizacion.agregarPiezaDesdeHistorial}
-        aplicarPiezaDeHistorial={cotizacion.aplicarPiezaDeHistorial}
-        cancelarBusquedaHistorial={cotizacion.cancelarBusquedaHistorial}
-        piezasPendientesHistorial={cotizacion.piezasPendientesHistorial}
-        eliminarPieza={cotizacion.eliminarPieza}
-        seleccionarPieza={cotizacion.seleccionarPieza}
-        impresoras={impresorasList as any}
-        materiales={filamentosList as any}
-        reglasMargen={cotizacion.reglasMargen as any}
-        cargandoDatos={cotizacion.cargandoDatos}
-        calculando={cotizacion.calculando}
-        error={cotizacion.error}
-        empresaId={cotizacion.empresaId}
-        validacion={validacion}
-        esPersonalizado={esPersonalizado}
-        onTogglePersonalizado={setEsPersonalizado}
-      />
+  const topSpacing = Math.max(insets.top > 0 ? 8 : 12, 12);
 
-      {/* ------------------ RESUMEN ------------------ */}
-      <View style={styles.resumenContainer}>
-        <View style={styles.headerTitleGroup}>
-          <Ionicons name="receipt-outline" size={20} color={theme.primary} />
-          <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-            Resumen de Cotización
-          </Text>
+  return (
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: theme.bgPrimary }]}
+      edges={["top"]}
+    >
+      <ScrollView
+        style={[styles.container, { backgroundColor: theme.bgPrimary }]}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingTop: topSpacing },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* ------------------ ENCABEZADO ------------------ */}
+        <View style={styles.headerContainer}>
+          <ScreenHeader
+            theme={theme}
+            icono="calculator-outline"
+            titulo="Cotizar"
+            descripcion="Calcula el precio de una impresión 3D paso a paso y envíalo al cliente."
+          />
         </View>
 
-        {!validacion.todoValido ? (
-          <View
-            style={[
-              styles.placeholderCard,
-              { backgroundColor: theme.bgSurface, borderColor: theme.border },
-            ]}
-          >
-            <Ionicons
-              name="lock-closed-outline"
-              size={26}
-              color={theme.textSecondary}
+        <CotizacionForm
+          form={cotizacion.form}
+          updateField={cotizacion.updateField}
+          piezas={cotizacion.piezas}
+          piezaActivaId={cotizacion.piezaActivaId}
+          updatePiezaField={cotizacion.updatePiezaField}
+          agregarPiezaNueva={cotizacion.agregarPiezaNueva}
+          agregarPiezaDesdeHistorial={cotizacion.agregarPiezaDesdeHistorial}
+          aplicarPiezaDeHistorial={cotizacion.aplicarPiezaDeHistorial}
+          cancelarBusquedaHistorial={cotizacion.cancelarBusquedaHistorial}
+          piezasPendientesHistorial={cotizacion.piezasPendientesHistorial}
+          eliminarPieza={cotizacion.eliminarPieza}
+          seleccionarPieza={cotizacion.seleccionarPieza}
+          impresoras={impresorasList as any}
+          materiales={filamentosList as any}
+          reglasMargen={cotizacion.reglasMargen as any}
+          cargandoDatos={cotizacion.cargandoDatos}
+          calculando={cotizacion.calculando}
+          error={cotizacion.error}
+          empresaId={cotizacion.empresaId}
+          validacion={validacion}
+          esPersonalizado={esPersonalizado}
+          onTogglePersonalizado={setEsPersonalizado}
+        />
+
+        {/* ------------------ RESUMEN ------------------ */}
+        <View style={styles.resumenContainer}>
+          <View style={styles.headerTitleGroup}>
+            <Ionicons name="receipt-outline" size={20} color={theme.primary} />
+            <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+              Resumen de Cotización
+            </Text>
+          </View>
+
+          {!validacion.todoValido ? (
+            <View
+              style={[
+                styles.placeholderCard,
+                { backgroundColor: theme.bgSurface, borderColor: theme.border },
+              ]}
+            >
+              <Ionicons
+                name="lock-closed-outline"
+                size={26}
+                color={theme.textSecondary}
+              />
+              <Text
+                style={[styles.placeholderTitle, { color: theme.textPrimary }]}
+              >
+                Resumen aún no disponible
+              </Text>
+              <Text
+                style={[styles.placeholderDesc, { color: theme.textSecondary }]}
+              >
+                El precio se calculará automáticamente cuando completes los
+                pasos del formulario, incluyendo la selección del filamento y la
+                impresora.
+              </Text>
+            </View>
+          ) : !resultadoListo ? (
+            <View
+              style={[
+                styles.placeholderCard,
+                { backgroundColor: theme.bgSurface, borderColor: theme.border },
+              ]}
+            >
+              <ActivityIndicator size="small" color={theme.primary} />
+              <Text
+                style={[styles.placeholderTitle, { color: theme.textPrimary }]}
+              >
+                Calculando cotización...
+              </Text>
+              <Text
+                style={[styles.placeholderDesc, { color: theme.textSecondary }]}
+              >
+                Procesando material, energía, depreciación, mano de obra, riesgo
+                y utilidad.
+              </Text>
+            </View>
+          ) : (
+            <CotizacionResumenCard
+              resultado={cotizacion.resultado}
+              cantidad={validacion.cantidadTotal}
+              clienteId={cotizacion.form.cliente_id}
+              nombreCliente={cotizacion.form.nombre_cliente}
+              telefonoCliente={cotizacion.form.telefono_cliente}
+              onGuardarCliente={handleGuardarCliente}
+              onGuardarCotizacion={handleGuardarCotizacion}
             />
-            <Text
-              style={[styles.placeholderTitle, { color: theme.textPrimary }]}
-            >
-              Resumen aún no disponible
-            </Text>
-            <Text
-              style={[styles.placeholderDesc, { color: theme.textSecondary }]}
-            >
-              El precio se calculará automáticamente cuando completes los pasos
-              del formulario, incluyendo la selección del filamento y la
-              impresora.
-            </Text>
-          </View>
-        ) : !resultadoListo ? (
-          <View
-            style={[
-              styles.placeholderCard,
-              { backgroundColor: theme.bgSurface, borderColor: theme.border },
-            ]}
-          >
-            <ActivityIndicator size="small" color={theme.primary} />
-            <Text
-              style={[styles.placeholderTitle, { color: theme.textPrimary }]}
-            >
-              Calculando cotización...
-            </Text>
-            <Text
-              style={[styles.placeholderDesc, { color: theme.textSecondary }]}
-            >
-              Procesando material, energía, depreciación, mano de obra, riesgo y
-              utilidad.
-            </Text>
-          </View>
-        ) : (
-          <CotizacionResumenCard
-            resultado={cotizacion.resultado}
-            cantidad={validacion.cantidadTotal}
+          )}
+        </View>
+
+        {/* ------------------ DATOS DEL CLIENTE ------------------ */}
+        <View style={styles.clienteContainer}>
+          <ClienteInfoSection
+            clientes={cotizacion.clientes}
             clienteId={cotizacion.form.cliente_id}
             nombreCliente={cotizacion.form.nombre_cliente}
             telefonoCliente={cotizacion.form.telefono_cliente}
-            onGuardarCliente={handleGuardarCliente}
-            onGuardarCotizacion={handleGuardarCotizacion}
+            onSeleccionarCliente={(c) => {
+              cotizacion.updateField("cliente_id", c.id);
+              cotizacion.updateField("nombre_cliente", c.nombre);
+              if (c.telefono)
+                cotizacion.updateField("telefono_cliente", c.telefono);
+            }}
+            onChangeNombre={(v) => cotizacion.updateField("nombre_cliente", v)}
+            onChangeTelefono={(v) =>
+              cotizacion.updateField("telefono_cliente", v)
+            }
+            errores={validacion.erroresCliente}
+            completo={validacion.clienteValido}
           />
-        )}
-      </View>
 
-      {/* ------------------ DATOS DEL CLIENTE ------------------ */}
-      <View style={styles.clienteContainer}>
-        <ClienteInfoSection
-          clientes={cotizacion.clientes}
-          clienteId={cotizacion.form.cliente_id}
-          nombreCliente={cotizacion.form.nombre_cliente}
-          telefonoCliente={cotizacion.form.telefono_cliente}
-          onSeleccionarCliente={(c) => {
-            cotizacion.updateField("cliente_id", c.id);
-            cotizacion.updateField("nombre_cliente", c.nombre);
-            if (c.telefono)
-              cotizacion.updateField("telefono_cliente", c.telefono);
-          }}
-          onChangeNombre={(v) => cotizacion.updateField("nombre_cliente", v)}
-          onChangeTelefono={(v) =>
-            cotizacion.updateField("telefono_cliente", v)
-          }
-          errores={validacion.erroresCliente}
-          completo={validacion.clienteValido}
-        />
-
-        {/* ------------------ ENVIAR POR WHATSAPP ------------------ */}
-        <EnviarWhatsappButton
-          habilitado={puedeEnviar}
-          motivoDeshabilitado={motivoDeshabilitado}
-          onEnviar={handleEnviarWhatsapp}
-        />
-      </View>
-    </ScrollView>
+          {/* ------------------ ENVIAR POR WHATSAPP ------------------ */}
+          <EnviarWhatsappButton
+            habilitado={puedeEnviar}
+            motivoDeshabilitado={motivoDeshabilitado}
+            onEnviar={handleEnviarWhatsapp}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safe: { flex: 1 },
   container: { flex: 1 },
   contentContainer: { paddingBottom: 60 },
-  resumenContainer: { paddingHorizontal: 16, marginTop: 12, gap: 12 },
-  clienteContainer: { paddingHorizontal: 16, marginTop: 18 },
+  headerContainer: { paddingBottom: 12 },
+  resumenContainer: { marginTop: 12, gap: 12 },
+  clienteContainer: { marginTop: 18 },
   headerTitleGroup: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
   placeholderCard: {
@@ -253,9 +285,5 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   placeholderTitle: { fontSize: 14, fontWeight: "700" },
-  placeholderDesc: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    textAlign: "center",
-  },
+  placeholderDesc: { fontSize: 12.5, lineHeight: 18, textAlign: "center" },
 });

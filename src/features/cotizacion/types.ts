@@ -218,7 +218,7 @@ export interface CotizacionItemHistorial {
 }
 
 // ==========================================
-// VOUCHER / PDF (sin cambios)
+// VOUCHER / PDF
 // ==========================================
 
 export interface VoucherPricingTier {
@@ -243,6 +243,12 @@ export interface VoucherPolicy {
 export interface VoucherEspecificaciones {
   materialNombre?: string;
   materialColor?: string;
+}
+
+export interface VoucherCotizacionWeb {
+  url?: string;
+  codigo?: string;
+  qrData?: string;
 }
 
 export interface VoucherData {

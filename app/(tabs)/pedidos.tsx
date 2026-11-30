@@ -7,7 +7,7 @@ import {
 } from "@/features/pedidos";
 import { useTheme } from "@/hooks/useTheme";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useCallback } from "react";
 import { FlatList, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -28,8 +28,14 @@ export default function PedidosScreen() {
     cargando,
   } = usePedidos();
 
-  const abrirDetalle = (id: string) =>
-    router.push({ pathname: "/pedidos/[id]", params: { id } });
+  const abrirDetalle = useCallback(
+    (id: string) => router.push({ pathname: "/pedidos/[id]", params: { id } }),
+    [router],
+  );
+
+  const handleRefresh = useCallback(() => {
+    void recargar();
+  }, [recargar]);
 
   const getEmptyStateProps = () => {
     switch (filtro) {
@@ -85,7 +91,7 @@ export default function PedidosScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         refreshing={cargando}
-        onRefresh={recargar}
+        onRefresh={handleRefresh}
         ListHeaderComponent={
           <PedidosHeader
             theme={theme}
@@ -117,5 +123,5 @@ export default function PedidosScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
+  listContent: { paddingBottom: 32, gap: 12 },
 });

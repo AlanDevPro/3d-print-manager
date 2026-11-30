@@ -30,7 +30,8 @@
       }
     },
     "web": {
-      "output": "static",
+      "bundler": "metro",
+      "output": "single",
       "favicon": "./src/assets/images/favicon.png"
     },
     "plugins": [

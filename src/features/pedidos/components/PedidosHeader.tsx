@@ -1,18 +1,16 @@
-// src/features/pedidos/components/PedidosHeader.tsx
-// Compone todo lo que va arriba de la lista. Se pasa como ListHeaderComponent
-// del FlatList en la pantalla — así el scroll es uno solo (mejor rendimiento
-// que anidar ScrollViews).
-
+// Todo lo que va arriba de la lista (ListHeaderComponent del FlatList).
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { SearchBar } from "@/components/ui/SearchBar";
+import type { AppTheme } from "@/components/ui/types";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { EstadoPedido, Pedido } from "../types";
 import { FiltrosRow } from "./FiltrosRow";
-import { KpisRow } from "./KpisRow";
-import { SearchBox } from "./SearchBox";
+import { PedidosKpis } from "./PedidosKpis";
 import { UrgentesSection } from "./UrgentesSection";
 
 interface PedidosHeaderProps {
-  theme: any;
+  theme: AppTheme;
   totalPedidos: number;
   kpis: {
     activos: number;
@@ -43,12 +41,15 @@ export function PedidosHeader({
 }: PedidosHeaderProps) {
   return (
     <View style={styles.header}>
-      <Text style={[styles.title, { color: theme.textPrimary }]}>Pedidos</Text>
-      <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-        {totalPedidos} pedidos en total
-      </Text>
+      <ScreenHeader
+        theme={theme}
+        icono="receipt-outline"
+        titulo="Pedidos"
+        etiqueta={`${totalPedidos} en total`}
+        descripcion="Sigue cada trabajo: pago, impresión y entrega al cliente."
+      />
 
-      <KpisRow theme={theme} kpis={kpis} />
+      <PedidosKpis theme={theme} kpis={kpis} />
 
       <UrgentesSection
         theme={theme}
@@ -56,12 +57,14 @@ export function PedidosHeader({
         onSeleccionar={onSeleccionarPedido}
       />
 
-      <SearchBox
-        theme={theme}
-        value={busqueda}
-        onChangeText={onCambiarBusqueda}
-        placeholder="Buscar por cliente, pieza o código..."
-      />
+      <View style={styles.buscador}>
+        <SearchBar
+          theme={theme}
+          value={busqueda}
+          onChangeText={onCambiarBusqueda}
+          placeholder="Buscar por cliente, pieza o código..."
+        />
+      </View>
 
       <FiltrosRow
         theme={theme}
@@ -74,7 +77,6 @@ export function PedidosHeader({
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingTop: 8, gap: 14 },
-  title: { fontSize: 22, fontWeight: "800" },
-  subtitle: { fontSize: 12, marginTop: -8 },
+  header: { paddingTop: 8, gap: 14 },
+  buscador: { flexDirection: "row" },
 });

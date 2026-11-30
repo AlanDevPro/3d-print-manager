@@ -12,6 +12,7 @@ export interface EmpresaInfo {
   facebook: string;
   sitioWeb: string;
   garantia: string;
+  esSingleton?: boolean;
 }
 
 export type EmpresaCambios = Partial<EmpresaInfo>;
@@ -35,4 +36,5 @@ export const EMPRESA_VACIA: EmpresaInfo = {
   sitioWeb: "",
   garantia:
     "Ofrecemos 15 días de garantía por defectos de impresión atribuibles al taller. No cubre daños por mal uso, exposición al sol o cargas mecánicas fuera de especificación.",
+  esSingleton: false,
 };

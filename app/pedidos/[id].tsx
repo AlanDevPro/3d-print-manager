@@ -11,6 +11,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -35,10 +36,15 @@ export default function PedidoDetalleScreen() {
     cargandoConfirmacion,
   } = usePedidoActions(actualizarPedidoLocal, recargar);
 
-  const volver = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/(tabs)/pedidos"); // deep link sin historial
+  const volverAPedidos = useCallback(() => {
+    router.navigate("/(tabs)/pedidos");
   }, [router]);
+
+  const etiquetaPedido = pedido?.codigo
+    ? `#${pedido.codigo}`
+    : pedido?.estado
+      ? String(pedido.estado).replace(/_/g, " ")
+      : undefined;
 
   return (
     <SafeAreaView
@@ -47,23 +53,55 @@ export default function PedidoDetalleScreen() {
     >
       {cargando && !pedido ? (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.primary} />
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.cargandoTexto, { color: theme.textSecondary }]}>
+            Cargando detalle del pedido...
+          </Text>
         </View>
       ) : !pedido ? (
         <View style={styles.center}>
           <Ionicons
             name="alert-circle-outline"
-            size={40}
+            size={42}
             color={theme.textSecondary}
           />
-          <Text style={{ color: theme.textSecondary, marginTop: 8 }}>
+          <Text style={[styles.errorTexto, { color: theme.textSecondary }]}>
             {error ?? "Pedido no encontrado"}
           </Text>
-          <TouchableOpacity onPress={recargar} style={{ marginTop: 12 }}>
-            <Text style={{ color: theme.primary, fontWeight: "700" }}>
-              Reintentar
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.accionesVacio}>
+            <TouchableOpacity
+              onPress={recargar}
+              style={[
+                styles.btnSecundario,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.bgSurface,
+                },
+              ]}
+            >
+              <Ionicons
+                name="refresh-outline"
+                size={16}
+                color={theme.textPrimary}
+              />
+              <Text
+                style={[
+                  styles.btnSecundarioTexto,
+                  { color: theme.textPrimary },
+                ]}
+              >
+                Reintentar
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={volverAPedidos}
+              style={[styles.btnPrimario, { backgroundColor: theme.primary }]}
+            >
+              <Ionicons name="arrow-back-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.btnPrimarioTexto}>Ir a pedidos</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       ) : (
         <ScrollView
@@ -71,20 +109,52 @@ export default function PedidoDetalleScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header móvil dentro del ScrollView */}
-          <ScreenHeader titulo="Detalle del pedido" onBackPress={volver} />
+          <View style={styles.headerWrapper}>
+            <ScreenHeader
+              theme={theme}
+              icono="cube-outline"
+              titulo="Detalle del pedido"
+              subtitulo="Gestión de estado, pago y seguimiento"
+              etiqueta={etiquetaPedido}
+              onBack={volverAPedidos}
+              acciones={
+                <Pressable
+                  onPress={recargar}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Actualizar pedido"
+                  style={({ pressed }) => [
+                    styles.actionIconBtn,
+                    {
+                      backgroundColor: theme.bgSurface,
+                      borderColor: theme.border,
+                      opacity: pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={19}
+                    color={theme.textPrimary}
+                  />
+                </Pressable>
+              }
+            />
+          </View>
 
-          <DetallePedidoContent
-            pedido={pedido}
-            theme={theme}
-            onVolver={volver}
-            onToggleChecklist={toggleChecklist}
-            onVerificarPago={confirmarVerificacionPago}
-            onLlamar={llamarCliente}
-            onWhatsapp={abrirWhatsapp}
-            cargandoConfirmacion={cargandoConfirmacion}
-            onRecargar={recargar}
-          />
+          <View style={styles.contenidoWrapper}>
+            <DetallePedidoContent
+              pedido={pedido}
+              theme={theme}
+              onVolver={volverAPedidos}
+              onToggleChecklist={toggleChecklist}
+              onVerificarPago={confirmarVerificacionPago}
+              onLlamar={llamarCliente}
+              onWhatsapp={abrirWhatsapp}
+              cargandoConfirmacion={cargandoConfirmacion}
+              onRecargar={recargar}
+            />
+          </View>
         </ScrollView>
       )}
     </SafeAreaView>
@@ -92,7 +162,75 @@ export default function PedidoDetalleScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { paddingHorizontal: 20, paddingBottom: 32 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  safe: {
+    flex: 1,
+  },
+  scroll: {
+    paddingTop: 12,
+    paddingLeft: 18,
+    paddingRight: 24,
+    paddingBottom: 36,
+  },
+  headerWrapper: {
+    marginBottom: 18,
+  },
+  contenidoWrapper: {
+    gap: 14,
+  },
+  actionIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  cargandoTexto: {
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  errorTexto: {
+    fontSize: 14,
+    textAlign: "center",
+    marginTop: 4,
+  },
+  accionesVacio: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 10,
+  },
+  btnSecundario: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  btnSecundarioTexto: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  btnPrimario: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  btnPrimarioTexto: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
+  },
 });

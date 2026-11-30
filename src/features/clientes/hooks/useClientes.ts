@@ -1,6 +1,9 @@
-// @/features/clientes/hooks/useClientes.ts
+// src/features/clientes/hooks/useClientes.ts
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useEmpresa } from "@/features/empresa/hooks/useEmpresa";
-import { useCallback, useEffect, useState } from "react";
+import { esRolStaffEmpresa } from "@/features/empresa/utils/roles";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "../../../../supabase/client";
 import {
   actualizarCliente as actualizarClienteService,
   crearCliente as crearClienteService,
@@ -9,26 +12,63 @@ import {
 } from "../services/clienteService";
 import type { ClienteInsertInput, ClienteResumen } from "../types";
 
-export function useClientes() {
-  const { empresaId, cargando: cargandoEmpresa } = useEmpresa();
+/**
+ * @param empresaIdExterno  Si el hook padre (p. ej. useCotizacion) ya conoce la
+ *   empresa actual, se la pasa aquí para que TODO el flujo use el mismo
+ *   empresa_id. Si no se pasa, se toma de useEmpresa().
+ */
+export function useClientes(empresaIdExterno?: string | null) {
+  const { user, initialized } = useAuth();
+  const { empresaId: empresaIdContexto, cargando: cargandoContexto } =
+    useEmpresa();
+
+  const cargandoAuth = !initialized;
+  const empresaId: string | null =
+    empresaIdExterno || empresaIdContexto || null;
+  const cargandoEmpresa = !empresaId && (cargandoContexto || cargandoAuth);
+
   const [clientes, setClientes] = useState<ClienteResumen[]>([]);
+  const [rol, setRol] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const cargarClientes = useCallback(async () => {
-    if (!empresaId) return;
+    if (!empresaId || !user?.id) {
+      setClientes([]);
+      setRol(null);
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
-      const data = await getClientesActivos(empresaId);
+      const [miembroRes, data] = await Promise.all([
+        supabase
+          .from("empresa_miembros")
+          .select("rol")
+          .eq("user_id", user.id)
+          .eq("empresa_id", empresaId)
+          .eq("estado", "activo")
+          .single(),
+        getClientesActivos(empresaId),
+      ]);
+
+      if (miembroRes.error) {
+        throw new Error(
+          `No se pudo verificar tu rol en la empresa: ${miembroRes.error.message}`,
+        );
+      }
+
+      setRol(miembroRes.data?.rol ?? null);
       setClientes(data);
     } catch (e: any) {
       console.error("❌ [useClientes] Error cargando clientes:", e);
       setError(e.message ?? "Error cargando clientes");
+      setRol(null);
     } finally {
       setCargando(false);
     }
-  }, [empresaId]);
+  }, [empresaId, user?.id]);
 
   useEffect(() => {
     if (!cargandoEmpresa) {
@@ -36,24 +76,45 @@ export function useClientes() {
     }
   }, [cargarClientes, cargandoEmpresa]);
 
-  const crearCliente = useCallback(
-    async (input: ClienteInsertInput): Promise<ClienteResumen> => {
+  const puedeGestionarClientes = useMemo(
+    () => Boolean(empresaId && user?.id && esRolStaffEmpresa(rol)),
+    [empresaId, user?.id, rol],
+  );
+
+  const validarPermisoCliente = useCallback(
+    (accion: string) => {
+      if (!user?.id) {
+        throw new Error(`Inicia sesión para ${accion}`);
+      }
       if (!empresaId) {
+        throw new Error(`No hay empresa seleccionada. No se puede ${accion}.`);
+      }
+      if (!esRolStaffEmpresa(rol)) {
         throw new Error(
-          "No hay empresa seleccionada. No se puede crear el cliente.",
+          `Solo propietarios y empleados activos de la empresa pueden ${accion}`,
         );
       }
-      const nuevo = await crearClienteService(empresaId, input);
+    },
+    [user?.id, empresaId, rol],
+  );
+
+  const crearCliente = useCallback(
+    async (input: ClienteInsertInput): Promise<ClienteResumen> => {
+      validarPermisoCliente("crear el cliente");
+      const nuevo = await crearClienteService(empresaId!, input);
       const resumen: ClienteResumen = {
         id: nuevo.id,
         nombre: nuevo.nombre,
         telefono: nuevo.telefono ?? undefined,
         userId: nuevo.userId,
       };
-      setClientes((prev) => [resumen, ...prev]);
+      setClientes((prev) => [
+        resumen,
+        ...prev.filter((c) => c.id !== resumen.id),
+      ]);
       return resumen;
     },
-    [empresaId],
+    [empresaId, validarPermisoCliente],
   );
 
   const actualizarCliente = useCallback(
@@ -61,6 +122,7 @@ export function useClientes() {
       clienteId: string,
       input: Partial<ClienteInsertInput>,
     ): Promise<ClienteResumen> => {
+      validarPermisoCliente("actualizar el cliente");
       const actualizado = await actualizarClienteService(
         clienteId,
         input,
@@ -77,7 +139,7 @@ export function useClientes() {
       );
       return resumen;
     },
-    [empresaId],
+    [empresaId, validarPermisoCliente],
   );
 
   const guardarCliente = useCallback(
@@ -87,6 +149,7 @@ export function useClientes() {
       telefono: string;
       userId?: string;
     }): Promise<string> => {
+      validarPermisoCliente("guardar el cliente");
       if (!cliente.nombre?.trim()) {
         throw new Error("Falta el nombre del cliente.");
       }
@@ -110,7 +173,7 @@ export function useClientes() {
       });
       return nuevo.id;
     },
-    [crearCliente, actualizarCliente],
+    [validarPermisoCliente, actualizarCliente, crearCliente],
   );
 
   const buscarPorTelefono = useCallback(
@@ -132,6 +195,9 @@ export function useClientes() {
 
   return {
     clientes,
+    empresaId,
+    rol,
+    puedeGestionarClientes,
     cargando: cargando || cargandoEmpresa,
     error,
     recargar: cargarClientes,
