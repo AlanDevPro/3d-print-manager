@@ -1,3 +1,11 @@
+import fs from "node:fs";
+
+const googleServicesPath =
+  process.env.GOOGLE_SERVICES_JSON ||
+  (fs.existsSync("./google-services.json")
+    ? "./google-services.json"
+    : undefined);
+
 export default {
   expo: {
     name: "Cotizador 3D",
@@ -16,8 +24,7 @@ export default {
     android: {
       predictiveBackGestureEnabled: false,
       package: "com.alandevprosteam.cotizador3d",
-      googleServicesFile:
-        process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
+      ...(googleServicesPath ? { googleServicesFile: googleServicesPath } : {}),
       adaptiveIcon: {
         backgroundColor: "#E6F4FE",
         foregroundImage: "./src/assets/images/android-icon-foreground.png",
