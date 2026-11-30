@@ -11,8 +11,7 @@
     "preview": {
       "distribution": "internal",
       "android": {
-        "buildType": "apk",
-        "googleServicesFile": "$GOOGLE_SERVICES_JSON"
+        "buildType": "apk"
       }
     },
     "production": {}
