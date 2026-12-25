@@ -16,9 +16,7 @@ export function AppDataProvider({ userId, children }: AppDataProviderProps) {
 
   return (
     <EmpresaProvider userId={effectiveUserId}>
-      <ConfiguracionTallerProvider userId={effectiveUserId}>
-        {children}
-      </ConfiguracionTallerProvider>
+      <ConfiguracionTallerProvider>{children}</ConfiguracionTallerProvider>
     </EmpresaProvider>
   );
 }
