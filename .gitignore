@@ -2,9 +2,11 @@
 
 # dependencies
 node_modules/
+*.tgz
 
-# Expo
+# Expo & Vercel
 .expo/
+.vercel/
 dist/
 web-build/
 expo-env.d.ts
@@ -17,13 +19,16 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.pem
 google-services.json
 GoogleService-Info.plist
 
 # Metro
 .metro-health-check*
 
-# debug
+# Logs & debug
+*.log
+logs/
 npm-debug.*
 yarn-debug.*
 yarn-error.*
@@ -31,21 +36,26 @@ yarn-error.*
 # macOS & Windows
 .DS_Store
 Thumbs.db
-*.pem
+*.tmp
+*.temp
 
-# env files (ignora .env reales, pero permite .env.example)
+# env files (ignora .env reales, permite plantillas)
 .env
 .env.*
 !.env.example
+!.env.*.example
 
-# typescript
+# TypeScript & test artifacts
 *.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
 
-# local build artifacts
+# Local build artifacts
 *.apk
 *.aab
 *.ipa
 
-# generated native folders
+# Generated native folders (si usas managed workflow)
 /ios
 /android

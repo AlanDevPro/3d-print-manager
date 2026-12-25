@@ -1,13 +1,15 @@
-// src/feature/auth/services/authService.ts
 import { makeRedirectUri } from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
+import { Platform } from "react-native";
 
 import { supabase } from "../../../../supabase/client";
 import { mapDatosRegistroToMetadata } from "../mappers/authMapper";
 import type { DatosRegistro, SignUpResult } from "../types/auth.types";
 import { asegurarPerfilCliente } from "./perfilProvisionService";
 
-WebBrowser.maybeCompleteAuthSession();
+if (Platform.OS !== "web") {
+  WebBrowser.maybeCompleteAuthSession();
+}
 
 export type { DatosRegistro };
 
@@ -43,6 +45,20 @@ function extraerParametrosAuth(urlStr: string): Record<string, string> {
     }
   }
   return params;
+}
+
+function obtenerRedirectUrlGoogle(): string {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined" && window.location?.origin) {
+      return `${window.location.origin}/auth/callback`;
+    }
+    return makeRedirectUri({ path: "auth/callback" });
+  }
+
+  return makeRedirectUri({
+    scheme: "cotizador3d",
+    path: "auth/callback",
+  });
 }
 
 export const signUpWithEmail = async (
@@ -82,14 +98,36 @@ export const signInWithEmail = async (email: string, password: string) => {
 
 export const loginWithGoogle = async () => {
   try {
-    const redirectTo = makeRedirectUri({
-      scheme: "cotizador3d",
-      path: "auth/callback",
-    });
+    const redirectTo = obtenerRedirectUrlGoogle();
+
+    if (Platform.OS === "web") {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: false,
+          queryParams: {
+            prompt: "select_account",
+          },
+        },
+      });
+      if (error) throw error;
+
+      if (data?.url && typeof window !== "undefined") {
+        window.location.assign(data.url);
+      }
+      return null;
+    }
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo, skipBrowserRedirect: true },
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: {
+          prompt: "select_account",
+        },
+      },
     });
     if (error) throw error;
     if (!data?.url) return null;

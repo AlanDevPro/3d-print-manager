@@ -1,4 +1,3 @@
-// src/features/dashboard/services/dashboardService.ts
 import { supabase } from "../../../../supabase/client";
 import { CotizacionRow, ImpresoraRow, ProductoCatalogoRow } from "../types";
 
@@ -21,10 +20,8 @@ export interface ActiveSessionStatus {
 
 /**
  * Obtiene el estado de sesión actual desde Supabase.
- * Si tu proyecto ya tiene un helper centralizado de sesión/auth,
- * puedes reutilizarlo aquí para mantener una única fuente de verdad.
  */
-async function getSessionStatus(): Promise<ActiveSessionStatus> {
+export async function getDashboardSessionStatus(): Promise<ActiveSessionStatus> {
   const { data, error } = await supabase.auth.getSession();
 
   if (error) {
@@ -51,7 +48,7 @@ export async function assertAuthenticatedEmpresaSession(
     throw new Error("El identificador de empresa (empresaId) es obligatorio.");
   }
 
-  const status = await getSessionStatus();
+  const status = await getDashboardSessionStatus();
 
   if (!status.authenticated || !status.userId) {
     throw new DashboardAccessError(

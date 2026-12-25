@@ -1,4 +1,3 @@
-//src/feature/auth/components/AuthScreen.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
@@ -138,7 +137,7 @@ export default function AuthScreen() {
               )}
 
               <TouchableOpacity
-                style={styles.primaryButton}
+                style={[styles.primaryButton, loading && styles.disabledButton]}
                 onPress={submit}
                 disabled={loading}
                 activeOpacity={0.88}
@@ -173,7 +172,7 @@ export default function AuthScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.googleButton}
+              style={[styles.googleButton, loading && styles.disabledButton]}
               onPress={googleLogin}
               disabled={loading}
               activeOpacity={0.88}
@@ -187,11 +186,17 @@ export default function AuthScreen() {
                 <View style={styles.googleIconContainer}>
                   <GoogleColorIcon size={18} />
                 </View>
-                <Text style={styles.buttonText}>Continuar con Google</Text>
+                <Text style={styles.buttonText}>
+                  {loading ? "Redirigiendo..." : "Continuar con Google"}
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.switchButton} onPress={toggleMode}>
+            <TouchableOpacity
+              style={styles.switchButton}
+              onPress={toggleMode}
+              disabled={loading}
+            >
               <Text style={styles.switchText}>
                 {isRegister ? "¿Ya tienes cuenta? " : "¿No tienes cuenta? "}
                 <Text style={styles.switchTextHighlight}>
@@ -253,7 +258,12 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 14,
   },
-  errorBannerText: { flex: 1, color: "#B91C1C", fontSize: 13, fontWeight: "500" },
+  errorBannerText: {
+    flex: 1,
+    color: "#B91C1C",
+    fontSize: 13,
+    fontWeight: "500",
+  },
   form: { width: "100%" },
   primaryButton: {
     marginTop: 8,
@@ -264,6 +274,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 4,
+  },
+  disabledButton: {
+    opacity: 0.65,
   },
   buttonGradient: {
     flexDirection: "row",

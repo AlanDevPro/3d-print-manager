@@ -1,4 +1,3 @@
-// src/hooks/useAsyncData.ts
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -17,12 +16,19 @@ const UNAUTHORIZED_PG_CODE = "P0001";
 
 function isUnauthorizedError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
-  const record = err as { code?: unknown; message?: unknown };
-  const codeMatch = record.code === UNAUTHORIZED_PG_CODE;
+  const record = err as { code?: unknown; message?: unknown; name?: unknown };
+  if (
+    record.name === "AdminAccessError" ||
+    record.name === "DashboardAccessError"
+  ) {
+    return true;
+  }
+  const codeMatch =
+    record.code === UNAUTHORIZED_PG_CODE || record.code === "UNAUTHORIZED";
   const messageMatch =
     typeof record.message === "string" &&
     record.message.toLowerCase().includes("no autorizado");
-  return codeMatch && messageMatch;
+  return codeMatch || (record.code === UNAUTHORIZED_PG_CODE && messageMatch);
 }
 
 export function useAsyncData<T>(
@@ -93,28 +99,33 @@ export function useAsyncData<T>(
         };
 
         const unauthorized = isUnauthorizedError(e);
+        const resolvedName =
+          errObj?.name ?? (e instanceof Error ? e.name : "Error");
+        const resolvedMessage =
+          errObj?.message ??
+          (e instanceof Error ? e.message : String(e ?? "Error inesperado"));
+        const resolvedStack =
+          errObj?.stack ?? (e instanceof Error ? e.stack : undefined);
 
         console.error("🔥 [useAsyncData - ERROR DETALLADO]:", {
           label: label ?? "sin-etiqueta",
           unauthorized,
-          name: errObj?.name,
-          message: errObj?.message,
-          code: errObj?.code,
-          details: errObj?.details,
-          hint: errObj?.hint,
-          stack: errObj?.stack,
+          name: resolvedName,
+          message: resolvedMessage,
+          code: errObj?.code ?? null,
+          details: errObj?.details ?? null,
+          hint: errObj?.hint ?? null,
+          stack: resolvedStack ?? null,
           rawError: e,
         });
 
-        let errorMessage =
-          errObj?.message ??
-          (e instanceof Error ? e.message : "Error inesperado");
+        let errorMessage = resolvedMessage;
 
-        if (unauthorized) {
+        if (unauthorized && !errObj?.message) {
           errorMessage =
             "Sesión no autorizada para consultar estos datos. Verifica tu sesión o permisos en el servidor.";
         } else if (errObj?.code) {
-          errorMessage = `[Supabase ${errObj.code}]: ${errorMessage}${
+          errorMessage = `[${errObj.code}]: ${errorMessage}${
             errObj.details ? ` (${errObj.details})` : ""
           }`;
         }

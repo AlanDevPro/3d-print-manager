@@ -1,4 +1,3 @@
-// src/features/admin/hooks/useEsAdmin.ts
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../supabase/client";
 
@@ -8,13 +7,52 @@ export function useEsAdmin(): boolean | null {
 
   useEffect(() => {
     let activo = true;
-    (async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return activo && setEsAdmin(false);
-      const { data } = await supabase.from("profiles").select("rol_plataforma").eq("id", auth.user.id).maybeSingle();
-      if (activo) setEsAdmin(data?.rol_plataforma === "admin");
-    })();
-    return () => { activo = false; };
+
+    const verificarRol = async () => {
+      try {
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (!activo) return;
+
+        if (sessionError || !session?.user) {
+          setEsAdmin(false);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("rol_plataforma")
+          .eq("id", session.user.id)
+          .maybeSingle();
+
+        if (!activo) return;
+
+        if (error) {
+          setEsAdmin(false);
+          return;
+        }
+
+        setEsAdmin(data?.rol_plataforma === "admin");
+      } catch {
+        if (activo) setEsAdmin(false);
+      }
+    };
+
+    void verificarRol();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(() => {
+      if (!activo) return;
+      setEsAdmin(null);
+      void verificarRol();
+    });
+
+    return () => {
+      activo = false;
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
   return esAdmin;

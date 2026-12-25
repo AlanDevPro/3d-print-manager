@@ -17,7 +17,7 @@ const isNativeClient = !isWeb;
 const HybridStorage = {
   getItem: async (key: string): Promise<string | null> => {
     if (isWeb) {
-      if (!isBrowser) return null;
+      if (typeof window === "undefined") return null;
       try {
         return window.localStorage.getItem(key);
       } catch {
@@ -28,7 +28,7 @@ const HybridStorage = {
   },
   setItem: async (key: string, value: string): Promise<void> => {
     if (isWeb) {
-      if (!isBrowser) return;
+      if (typeof window === "undefined") return;
       try {
         window.localStorage.setItem(key, value);
       } catch {
@@ -40,7 +40,7 @@ const HybridStorage = {
   },
   removeItem: async (key: string): Promise<void> => {
     if (isWeb) {
-      if (!isBrowser) return;
+      if (typeof window === "undefined") return;
       try {
         window.localStorage.removeItem(key);
       } catch {

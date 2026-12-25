@@ -1,4 +1,4 @@
-// app/(admin)/_layout.tsx
+//app/(admin)/_layout.tsx
 import { useAdminColors } from "@/features/admin/constants";
 import { useEsAdmin } from "@/features/admin/hooks/useEsAdmin";
 import { obtenerMetricas } from "@/features/admin/services/dashboardAdminService";
@@ -33,13 +33,19 @@ export default function AdminLayout() {
   const c = useAdminColors();
   const insets = useSafeAreaInsets();
   const esAdmin = useEsAdmin();
-  const { data: metricas, reloadSilent } = useAsyncData(obtenerMetricas);
+  const puedeCargarMetricas = esAdmin === true;
 
-  // Refresca los contadores (badges) cada minuto
+  const { data: metricas, reloadSilent } = useAsyncData(obtenerMetricas, [], {
+    enabled: puedeCargarMetricas,
+    label: "admin-layout-metricas",
+  });
+
+  // Refresca los contadores (badges) cada minuto solo cuando el acceso admin está confirmado
   useEffect(() => {
+    if (!puedeCargarMetricas) return;
     const t = setInterval(() => void reloadSilent(), 60_000);
     return () => clearInterval(t);
-  }, [reloadSilent]);
+  }, [puedeCargarMetricas, reloadSilent]);
 
   if (esAdmin === null) {
     return (
@@ -55,7 +61,10 @@ export default function AdminLayout() {
       </View>
     );
   }
-  if (!esAdmin) return <Redirect href="/" />;
+
+  if (!esAdmin) {
+    return <Redirect href="/" />;
+  }
 
   const badge = (n?: number) => (n && n > 0 ? n : undefined);
 

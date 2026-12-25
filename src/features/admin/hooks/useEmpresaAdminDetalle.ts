@@ -1,22 +1,42 @@
-// src/features/admin/hooks/useEmpresaAdminDetalle.ts
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import {
-  extenderSuscripcion, listarMiembrosEmpresa, obtenerEmpresa, reactivarEmpresa, suspenderEmpresa,
+  extenderSuscripcion,
+  listarMiembrosEmpresa,
+  obtenerEmpresa,
+  reactivarEmpresa,
+  suspenderEmpresa,
 } from "../services/empresasAdminService";
-import { listarPagos, registrarPago } from "../services/suscripcionesAdminService";
 import { setUsuarioActivo } from "../services/propietariosAdminService";
+import {
+  listarPagos,
+  registrarPago,
+} from "../services/suscripcionesAdminService";
 import type { RegistrarPagoInput } from "../types";
 import { useAdminAccion } from "./useAdminAccion";
 
 export function useEmpresaAdminDetalle(empresaId: string) {
-  const { data, reload, reloadSilent, ...estado } = useAsyncData(async () => {
-    const [empresa, miembros, pagos] = await Promise.all([
-      obtenerEmpresa(empresaId),
-      listarMiembrosEmpresa(empresaId),
-      listarPagos("todos", empresaId, 20),
-    ]);
-    return { empresa, miembros, pagos };
-  }, [empresaId]);
+  const { session, profile, initialized } = useAuth();
+  const esAdmin = profile?.rol === "admin";
+  const empresaIdLimpio = empresaId?.trim() ?? "";
+  const habilitado =
+    initialized && Boolean(session) && esAdmin && Boolean(empresaIdLimpio);
+
+  const { data, reload, reloadSilent, ...estado } = useAsyncData(
+    async () => {
+      const [empresa, miembros, pagos] = await Promise.all([
+        obtenerEmpresa(empresaIdLimpio),
+        listarMiembrosEmpresa(empresaIdLimpio),
+        listarPagos("todos", empresaIdLimpio, 20),
+      ]);
+      return { empresa, miembros, pagos };
+    },
+    [session?.user?.id, esAdmin, empresaIdLimpio],
+    {
+      enabled: habilitado,
+      label: "admin-empresa-detalle",
+    },
+  );
 
   const { busyId, ejecutar } = useAdminAccion(reloadSilent);
 
@@ -26,10 +46,18 @@ export function useEmpresaAdminDetalle(empresaId: string) {
     pagos: data?.pagos ?? [],
     busyId,
     reload,
-    suspender: (motivo?: string) => ejecutar("suspender", () => suspenderEmpresa(empresaId, motivo)),
-    reactivar: () => ejecutar("reactivar", () => reactivarEmpresa(empresaId)),
-    extender: (dias: number, motivo?: string) => ejecutar("extender", () => extenderSuscripcion(empresaId, dias, motivo)),
-    cobrar: (input: Omit<RegistrarPagoInput, "empresaId">) => ejecutar("cobrar", () => registrarPago({ ...input, empresaId })),
+    suspender: (motivo?: string) =>
+      ejecutar("suspender", () => suspenderEmpresa(empresaIdLimpio, motivo)),
+    reactivar: () =>
+      ejecutar("reactivar", () => reactivarEmpresa(empresaIdLimpio)),
+    extender: (dias: number, motivo?: string) =>
+      ejecutar("extender", () =>
+        extenderSuscripcion(empresaIdLimpio, dias, motivo),
+      ),
+    cobrar: (input: Omit<RegistrarPagoInput, "empresaId">) =>
+      ejecutar("cobrar", () =>
+        registrarPago({ ...input, empresaId: empresaIdLimpio }),
+      ),
     bloquearUsuario: (userId: string, activo: boolean, motivo?: string) =>
       ejecutar(userId, () => setUsuarioActivo(userId, activo, motivo)),
     ...estado,
